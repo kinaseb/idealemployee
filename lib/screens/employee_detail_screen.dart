@@ -1,15 +1,15 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart'; // Added for Provider
+import 'package:google_fonts/google_fonts.dart';
 import '../models/employee.dart';
 import '../models/event.dart';
-import '../models/loan.dart'; // Added Loan model
+import '../models/loan.dart';
 import '../database/database_helper.dart';
 import '../services/payroll_service.dart';
-import '../providers/employee_provider.dart'; // Added EmployeeProvider
 import 'employee_form_screen.dart';
 import 'event_form_screen.dart';
+import '../widgets/leave_balance_dialog.dart';
 import 'payslip_screen.dart';
 import 'history_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -23,17 +23,23 @@ class EmployeeDetailScreen extends StatefulWidget {
   State<EmployeeDetailScreen> createState() => _EmployeeDetailScreenState();
 }
 
-class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
+class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
+    with SingleTickerProviderStateMixin {
   late Employee _employee;
+  late TabController _tabController;
   List<Event> _events = [];
-  List<Loan> _loans = []; // Added loans list
+  List<Loan> _loans = [];
   bool _isLoading = true;
-  double _leaveBalance = 0; // Added leave balance
+  double _leaveBalance = 0;
 
   @override
   void initState() {
     super.initState();
     _employee = widget.employee;
+    _tabController = TabController(length: 3, vsync: this);
+    _tabController.addListener(() {
+      setState(() {});
+    });
     _refreshData();
   }
 
@@ -41,7 +47,7 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     setState(() => _isLoading = true);
     final db = DatabaseHelper.instance;
     final eventsData = await db.getEvents(_employee.id!);
-    final loansData = await db.getLoans(_employee.id!); // Fetch loans
+    final loansData = await db.getLoans(_employee.id!);
 
     final events = eventsData.map((e) => Event.fromMap(e)).toList();
     final loans = loansData.map((e) => Loan.fromMap(e)).toList();
@@ -52,40 +58,513 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
       events,
     );
 
-    setState(() {
-      _events = events;
-      _loans = loans;
-      _leaveBalance = leaveBalance;
-      _isLoading = false;
-    });
+    if (mounted) {
+      setState(() {
+        _events = events;
+        _loans = loans;
+        _leaveBalance = leaveBalance;
+        _isLoading = false;
+      });
+    }
   }
 
-  Future<void> _updateSalary() async {
-    final controller = TextEditingController(
-      text: _employee.baseSalary.toString(),
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(
+          'Détails de l\'employé',
+          style: GoogleFonts.poppins(
+            color: Colors.black,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back, color: Colors.black),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.edit, color: Color(0xFF1A237E)),
+            onPressed: () async {
+              await Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EmployeeFormScreen(employee: _employee),
+                ),
+              );
+              _refreshData();
+            },
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: const Color(0xFF1A237E),
+          unselectedLabelColor: Colors.grey,
+          indicatorColor: const Color(0xFF1A237E),
+          labelStyle: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+          tabs: const [
+            Tab(text: 'Info'),
+            Tab(text: 'Contrat'),
+            Tab(text: 'Historique'),
+          ],
+        ),
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : TabBarView(
+              controller: _tabController,
+              children: [
+                _buildInfoTab(),
+                _buildContractTab(),
+                _buildHistoryTab(),
+              ],
+            ),
+      floatingActionButton: _tabController.index == 2
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => EventFormScreen(employee: _employee),
+                  ),
+                );
+                if (result == true) _refreshData();
+              },
+              label: const Text('Nouveau Mouvement'),
+              icon: const Icon(Icons.add),
+              backgroundColor: const Color(0xFF1A237E),
+            )
+          : null,
     );
-    final reasonController = TextEditingController();
+  }
+
+  Widget _buildInfoTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          _buildProfileHeader(),
+          const SizedBox(height: 24),
+          _buildSectionTitle('Accès Rapide'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.receipt_long,
+                  label: 'Fiche Paie',
+                  color: Colors.orange,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PayslipScreen(employee: _employee),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.monetization_on,
+                  label: 'Prêts',
+                  color: Colors.purple,
+                  onTap: () {
+                    // Show loans dialog or screen
+                    _showLoansDialog();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.beach_access,
+                  label: 'Congés',
+                  color: Colors.teal,
+                  onTap: () {
+                    showDialog(
+                      context: context,
+                      builder: (_) => LeaveBalanceDialog(
+                        employee: _employee,
+                        onSave: (balance, taken) async {
+                          _refreshData();
+                        },
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.history,
+                  label: 'Historique',
+                  color: Colors.blue,
+                  onTap: () {
+                    _tabController.animateTo(2); // Switch to History tab
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.add_alert,
+                  label: 'Signaler Mvt',
+                  color: Colors.redAccent,
+                  onTap: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EventFormScreen(employee: _employee),
+                      ),
+                    );
+                    if (result == true) _refreshData();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _buildSectionTitle('Informations Personnelles'),
+          _buildInfoCard([
+            _buildInfoRow(
+              'Âge',
+              _employee.age != null ? '${_employee.age} ans' : 'N/A',
+            ),
+            _buildInfoRow(
+              'Date de Naissance',
+              _employee.birthDate != null
+                  ? DateFormat('dd/MM/yyyy').format(_employee.birthDate!)
+                  : 'N/A',
+            ),
+            _buildInfoRow('Lieu', _employee.birthPlace ?? 'N/A'),
+            _buildInfoRow('Adresse', _employee.address ?? 'N/A'),
+            _buildInfoRow('Tél 1', _employee.phone1 ?? 'N/A', isPhone: true),
+            _buildInfoRow('Tél 2', _employee.phone2 ?? 'N/A', isPhone: true),
+          ]),
+          const SizedBox(height: 24),
+          _buildSectionTitle('Urgence'),
+          _buildInfoCard([
+            _buildInfoRow('Contact', _employee.emergencyContactName ?? 'N/A'),
+            _buildInfoRow(
+              'Tél Urgence',
+              _employee.emergencyPhone ?? 'N/A',
+              isPhone: true,
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContractTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          _buildSectionTitle('Informations Professionnelles'),
+          _buildInfoCard([
+            _buildInfoRow('Poste', _employee.position ?? 'Employé'),
+            _buildInfoRow(
+              'Date d\'Embauche',
+              DateFormat('dd/MM/yyyy').format(_employee.hireDate),
+            ),
+            _buildInfoRow(
+              'Salaire de Base',
+              '${_employee.baseSalary.toStringAsFixed(2)} DA',
+            ),
+            _buildInfoRow('NIN', _employee.nin ?? 'N/A'),
+            _buildInfoRow('NSS', _employee.ssn ?? 'N/A'),
+            _buildInfoRow('Jours Weekend', _employee.weekendDays.join(", ")),
+          ]),
+          const SizedBox(height: 24),
+          _buildSectionTitle('Actions Rapides'),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.picture_as_pdf,
+                  label: 'Fiche Paie',
+                  color: Colors.orange,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => PayslipScreen(employee: _employee),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.calculate,
+                  label: 'Solde de tout compte',
+                  color: Colors.purple,
+                  onTap: _calculateTermination,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.calendar_today,
+                  label: 'Gestion Congés',
+                  color: Colors.teal,
+                  onTap: () async {
+                    await showDialog(
+                      context: context,
+                      builder: (_) => LeaveBalanceDialog(employee: _employee),
+                    );
+                    _refreshData();
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildActionButton(
+                  icon: Icons.add_alert,
+                  label: 'Signaler Mouvement',
+                  color: Colors.redAccent,
+                  onTap: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EventFormScreen(employee: _employee),
+                      ),
+                    );
+                    if (result == true) _refreshData();
+                  },
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _buildLoansSection(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHistoryTab() {
+    if (_events.isEmpty) {
+      return Center(
+        child: Text(
+          'Aucun historique disponible.',
+          style: GoogleFonts.poppins(color: Colors.grey),
+        ),
+      );
+    }
+    return Column(
+      children: [
+        Expanded(
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: _events.length,
+            itemBuilder: (context, index) {
+              final event = _events[index];
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
+                child: ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: _getColorForEvent(
+                      event.type,
+                    ).withOpacity(0.1),
+                    child: Icon(
+                      _getIconForEvent(event.type),
+                      color: _getColorForEvent(event.type),
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    _getEventTitle(event.type),
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    DateFormat('dd/MM/yyyy').format(event.date),
+                    style: GoogleFonts.poppins(color: Colors.grey),
+                  ),
+                  trailing: event.value > 0
+                      ? Text(
+                          '${event.value}',
+                          style: GoogleFonts.poppins(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87,
+                          ),
+                        )
+                      : null,
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: ElevatedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => HistoryScreen(employee: _employee),
+                ),
+              );
+            },
+            icon: const Icon(Icons.history),
+            label: const Text('Voir tout l\'historique'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF1A237E),
+              foregroundColor: Colors.white,
+              minimumSize: const Size(double.infinity, 50),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showLoansDialog() async {
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Gestion des Prêts',
+              style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+            ),
+            IconButton(
+              icon: const Icon(Icons.add_circle, color: Color(0xFF1A237E)),
+              onPressed: () {
+                Navigator.pop(context);
+                _addLoan();
+              },
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: _loans.isEmpty
+              ? Text(
+                  'Aucun prêt en cours.',
+                  style: GoogleFonts.poppins(color: Colors.grey),
+                )
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: _loans.length,
+                  itemBuilder: (context, index) {
+                    final loan = _loans[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: const CircleAvatar(
+                          backgroundColor: Colors.orange,
+                          child: Icon(
+                            Icons.monetization_on,
+                            color: Colors.white,
+                          ),
+                        ),
+                        title: Text('${loan.totalAmount} DA'),
+                        subtitle: Text(
+                          'Mensualité: ${loan.monthlyAmount} DA\n${loan.reason ?? ""}',
+                        ),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            IconButton(
+                              icon: const Icon(Icons.edit, color: Colors.blue),
+                              onPressed: () {
+                                Navigator.pop(context);
+                                _editLoan(loan);
+                              },
+                            ),
+                            IconButton(
+                              icon: const Icon(Icons.delete, color: Colors.red),
+                              onPressed: () {
+                                Navigator.pop(context);
+                                _deleteLoan(loan);
+                              },
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _editLoan(Loan loan) async {
+    final amountController = TextEditingController(
+      text: loan.totalAmount.toString(),
+    );
+    final monthlyController = TextEditingController(
+      text: loan.monthlyAmount.toString(),
+    );
+    final reasonController = TextEditingController(text: loan.reason);
 
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Augmenter Salaire'),
+        title: Text(
+          'Modifier le Prêt',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
-              controller: controller,
+              controller: amountController,
               decoration: const InputDecoration(
-                labelText: 'Nouveau Salaire (DA)',
+                labelText: 'Montant Total (DA)',
               ),
               keyboardType: TextInputType.number,
             ),
-            const SizedBox(height: 8),
+            TextField(
+              controller: monthlyController,
+              decoration: const InputDecoration(
+                labelText: 'Retenue Mensuelle (DA)',
+              ),
+              keyboardType: TextInputType.number,
+            ),
             TextField(
               controller: reasonController,
-              decoration: const InputDecoration(
-                labelText: 'Motif (ex: Promotion)',
-              ),
+              decoration: const InputDecoration(labelText: 'Motif'),
             ),
           ],
         ),
@@ -96,57 +575,258 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
           ),
           ElevatedButton(
             onPressed: () async {
-              final newSalary = double.tryParse(controller.text);
-              if (newSalary != null && newSalary != _employee.baseSalary) {
-                // 1. Add to History
-                await DatabaseHelper.instance.addSalaryHistory({
-                  'employeeId': _employee.id,
-                  'oldSalary': _employee.baseSalary,
-                  'newSalary': newSalary,
-                  'changeDate': DateTime.now().toIso8601String(),
-                  'reason': reasonController.text,
-                });
+              final total = double.tryParse(amountController.text);
+              final monthly = double.tryParse(monthlyController.text);
 
-                // 2. Update Employee
-                final updatedEmployee = Employee(
-                  id: _employee.id,
-                  firstName: _employee.firstName,
-                  lastName: _employee.lastName,
-                  photoPath: _employee.photoPath,
-                  baseSalary: newSalary,
-                  hireDate: _employee.hireDate,
-                  weekendDays: _employee.weekendDays,
-                  isActive: _employee.isActive,
-                  phone1: _employee.phone1,
-                  phone2: _employee.phone2,
-                  address: _employee.address,
-                  birthDate: _employee.birthDate,
-                  birthPlace: _employee.birthPlace,
-                  nin: _employee.nin,
-                  ssn: _employee.ssn,
-                  bloodGroup: _employee.bloodGroup,
-                  educationLevel: _employee.educationLevel,
-                  emergencyPhone: _employee.emergencyPhone,
-                  emergencyContactName: _employee.emergencyContactName,
-                  terminationReason: _employee.terminationReason,
-                );
+              if (total != null && monthly != null) {
+                final updatedLoan = loan.toMap();
+                updatedLoan['totalAmount'] = total;
+                updatedLoan['monthlyAmount'] = monthly;
+                updatedLoan['reason'] = reasonController.text;
 
-                await Provider.of<EmployeeProvider>(
-                  context,
-                  listen: false,
-                ).updateEmployee(updatedEmployee);
-
-                setState(() {
-                  _employee = updatedEmployee;
-                });
-
-                Navigator.pop(context);
+                await DatabaseHelper.instance.updateLoan(updatedLoan);
+                _refreshData();
+                if (mounted) Navigator.pop(context);
               }
             },
             child: const Text('Enregistrer'),
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildProfileHeader() {
+    return Column(
+      children: [
+        Hero(
+          tag: 'avatar_${_employee.id}',
+          child: CircleAvatar(
+            radius: 50,
+            backgroundImage: _employee.photoPath != null
+                ? FileImage(File(_employee.photoPath!))
+                : null,
+            backgroundColor: const Color(0xFF1E88E5),
+            child: _employee.photoPath == null
+                ? Text(
+                    _employee.firstName[0],
+                    style: GoogleFonts.poppins(
+                      fontSize: 40,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          '${_employee.firstName} ${_employee.lastName}',
+          style: GoogleFonts.poppins(fontSize: 22, fontWeight: FontWeight.bold),
+        ),
+        Text(
+          _employee.position ?? 'Employé',
+          style: GoogleFonts.poppins(fontSize: 16, color: Colors.grey),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            _buildStatusBadge(
+              _employee.isActive ? 'Actif' : 'Inactif',
+              _employee.isActive ? Colors.green : Colors.grey,
+            ),
+            const SizedBox(width: 12),
+            _buildStatusBadge(
+              'Solde: ${_leaveBalance.toStringAsFixed(1)} j',
+              Colors.blue,
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatusBadge(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Text(
+        text,
+        style: GoogleFonts.poppins(
+          color: color,
+          fontWeight: FontWeight.w600,
+          fontSize: 12,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: Text(
+          title,
+          style: GoogleFonts.poppins(
+            fontSize: 18,
+            fontWeight: FontWeight.w600,
+            color: const Color(0xFF1A237E),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoCard(List<Widget> children) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.grey.shade200),
+      ),
+      child: Column(children: children),
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value, {bool isPhone = false}) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: GoogleFonts.poppins(
+                color: Colors.grey.shade600,
+                fontSize: 14,
+              ),
+            ),
+          ),
+          Expanded(
+            child: GestureDetector(
+              onTap: isPhone && value != 'N/A'
+                  ? () => launchUrl(Uri.parse('tel:$value'))
+                  : null,
+              child: Text(
+                value,
+                style: GoogleFonts.poppins(
+                  color: isPhone && value != 'N/A'
+                      ? Colors.blue
+                      : Colors.black87,
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
+                  decoration: isPhone && value != 'N/A'
+                      ? TextDecoration.underline
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return ElevatedButton.icon(
+      onPressed: onTap,
+      icon: Icon(icon, size: 18),
+      label: Text(label),
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color,
+        foregroundColor: Colors.white,
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        elevation: 0,
+      ),
+    );
+  }
+
+  Widget _buildLoansSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              'Prêts en Cours',
+              style: GoogleFonts.poppins(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF1A237E),
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.add_circle, color: Color(0xFF1A237E)),
+              onPressed: _addLoan,
+            ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        if (_loans.isEmpty)
+          Text(
+            'Aucun prêt actif.',
+            style: GoogleFonts.poppins(color: Colors.grey),
+          )
+        else
+          ListView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            itemCount: _loans.length,
+            itemBuilder: (context, index) {
+              final loan = _loans[index];
+              return Card(
+                margin: const EdgeInsets.only(bottom: 12),
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  side: BorderSide(color: Colors.grey.shade200),
+                ),
+                child: ListTile(
+                  leading: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withOpacity(0.1),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.monetization_on,
+                      color: Colors.orange,
+                      size: 20,
+                    ),
+                  ),
+                  title: Text(
+                    '${loan.totalAmount} DA',
+                    style: GoogleFonts.poppins(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    'Mensualité: ${loan.monthlyAmount} DA',
+                    style: GoogleFonts.poppins(fontSize: 12),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline, color: Colors.red),
+                    onPressed: () => _deleteLoan(loan),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
     );
   }
 
@@ -158,7 +838,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     await showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Nouveau Prêt'),
+        title: Text(
+          'Nouveau Prêt',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+        ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -169,7 +852,6 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
               ),
               keyboardType: TextInputType.number,
             ),
-            const SizedBox(height: 8),
             TextField(
               controller: monthlyController,
               decoration: const InputDecoration(
@@ -177,7 +859,6 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
               ),
               keyboardType: TextInputType.number,
             ),
-            const SizedBox(height: 8),
             TextField(
               controller: reasonController,
               decoration: const InputDecoration(labelText: 'Motif'),
@@ -214,541 +895,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     );
   }
 
-  void _calculateTermination() {
-    final service = PayrollService();
-    final balance = service.calculateTerminationBalance(
-      _employee,
-      DateTime.now(),
-      _events,
-    );
-
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Solde de tout compte'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Employé: ${_employee.firstName} ${_employee.lastName}'),
-            Text('Date: ${DateFormat('dd/MM/yyyy').format(DateTime.now())}'),
-            const SizedBox(height: 16),
-            Text(
-              'Montant: ${balance.toStringAsFixed(2)} DA',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-                color: Colors.green,
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Fermer'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      appBar: AppBar(
-        title: Text('${_employee.firstName} ${_employee.lastName}'),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit, color: Color(0xFF1A237E)),
-            onPressed: () async {
-              await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => EmployeeFormScreen(employee: _employee),
-                ),
-              );
-              _refreshData();
-            },
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            _buildHeader(),
-            const SizedBox(height: 24),
-            _buildActionButtons(),
-            const SizedBox(height: 24),
-            _buildCollapsibleDetails(),
-            const SizedBox(height: 24),
-            _buildLoansSection(), // Added Loans Section
-            const SizedBox(height: 24),
-            _buildRecentEvents(),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => HistoryScreen(employee: _employee),
-            ),
-          );
-        },
-        label: const Text(
-          'Historique Complet',
-          style: TextStyle(color: Colors.white),
-        ),
-        icon: const Icon(Icons.history, color: Colors.white),
-        backgroundColor: const Color(0xFF1A237E),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Container(
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Hero(
-            tag: 'avatar_${_employee.id}',
-            child: CircleAvatar(
-              radius: 40,
-              backgroundImage: _employee.photoPath != null
-                  ? FileImage(File(_employee.photoPath!))
-                  : null,
-              child: _employee.photoPath == null
-                  ? Text(
-                      _employee.firstName[0],
-                      style: const TextStyle(fontSize: 32),
-                    )
-                  : null,
-            ),
-          ),
-          const SizedBox(width: 20),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${_employee.firstName} ${_employee.lastName}',
-                  style: const TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF263238),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text(
-                      'Salaire: ${_employee.baseSalary.toStringAsFixed(2)} DA',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.grey.shade700,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.edit_note, color: Colors.blue),
-                      onPressed: _updateSalary,
-                      tooltip: 'Augmenter Salaire',
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _employee.isActive
-                            ? Colors.green.shade50
-                            : Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(
-                          color: _employee.isActive
-                              ? Colors.green.shade200
-                              : Colors.red.shade200,
-                        ),
-                      ),
-                      child: Text(
-                        _employee.isActive ? "Actif" : "En Arrêt",
-                        style: TextStyle(
-                          color: _employee.isActive ? Colors.green : Colors.red,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade50,
-                        borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: Colors.blue.shade200),
-                      ),
-                      child: Text(
-                        "Congés: ${_leaveBalance.toStringAsFixed(1)} j",
-                        style: TextStyle(
-                          color: Colors.blue.shade800,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActionButtons() {
-    return Row(
-      children: [
-        Expanded(
-          child: _buildActionButton(
-            icon: Icons.event,
-            label: 'Événement',
-            color: Colors.blue.shade50,
-            iconColor: Colors.blue,
-            onTap: () async {
-              final result = await Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => EventFormScreen(employee: _employee),
-                ),
-              );
-              if (result == true) _refreshData();
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildActionButton(
-            icon: Icons.picture_as_pdf,
-            label: 'Fiche Paie',
-            color: Colors.orange.shade50,
-            iconColor: Colors.orange,
-            onTap: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => PayslipScreen(employee: _employee),
-                ),
-              );
-            },
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildActionButton(
-            icon: Icons.calculate,
-            label: 'Solde',
-            color: Colors.purple.shade50,
-            iconColor: Colors.purple,
-            onTap: _calculateTermination,
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildActionButton({
-    required IconData icon,
-    required String label,
-    required Color color,
-    required Color iconColor,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: iconColor),
-            const SizedBox(height: 8),
-            Text(
-              label,
-              style: TextStyle(
-                color: iconColor,
-                fontWeight: FontWeight.bold,
-                fontSize: 12,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCollapsibleDetails() {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      color: Colors.white,
-      child: ExpansionTile(
-        leading: const Icon(Icons.person_outline, color: Color(0xFF1A237E)),
-        title: const Text(
-          'Détails Employé',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF263238),
-          ),
-        ),
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(16.0),
-            child: Column(
-              children: [
-                _buildInfoSection('Informations Personnelles', [
-                  _buildInfoRow(
-                    'Âge',
-                    _employee.age != null ? '${_employee.age} ans' : 'N/A',
-                  ),
-                  _buildInfoRow(
-                    'Date de Naissance',
-                    _employee.birthDate != null
-                        ? DateFormat('dd/MM/yyyy').format(_employee.birthDate!)
-                        : 'N/A',
-                  ),
-                  _buildInfoRow('Lieu', _employee.birthPlace ?? 'N/A'),
-                  _buildInfoRow('Adresse', _employee.address ?? 'N/A'),
-                  _buildInfoRow(
-                    'Tél 1',
-                    _employee.phone1 ?? 'N/A',
-                    isPhone: true,
-                  ),
-                  _buildInfoRow(
-                    'Tél 2',
-                    _employee.phone2 ?? 'N/A',
-                    isPhone: true,
-                  ),
-                ]),
-                const SizedBox(height: 16),
-                _buildInfoSection('Informations Professionnelles', [
-                  _buildInfoRow(
-                    'Date d\'Embauche',
-                    DateFormat('dd/MM/yyyy').format(_employee.hireDate),
-                  ),
-                  _buildInfoRow('NIN', _employee.nin ?? 'N/A'),
-                  _buildInfoRow('NSS', _employee.ssn ?? 'N/A'),
-                  _buildInfoRow(
-                    'Groupe Sanguin',
-                    _employee.bloodGroup ?? 'N/A',
-                  ),
-                  _buildInfoRow(
-                    'Niveau d\'Étude',
-                    _employee.educationLevel ?? 'N/A',
-                  ),
-                  _buildInfoRow(
-                    'Jours Weekend',
-                    _employee.weekendDays.join(", "),
-                  ),
-                  if (_employee.terminationReason != null)
-                    _buildInfoRow('Motif Départ', _employee.terminationReason!),
-                ]),
-                const SizedBox(height: 16),
-                _buildInfoSection('Urgence', [
-                  _buildInfoRow(
-                    'Contact',
-                    _employee.emergencyContactName ?? 'N/A',
-                  ),
-                  _buildInfoRow(
-                    'Tél Urgence',
-                    _employee.emergencyPhone ?? 'N/A',
-                    isPhone: true,
-                  ),
-                ]),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildLoansSection() {
-    return Card(
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      color: Colors.white,
-      child: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Prêts en Cours',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF263238),
-                  ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.add_circle, color: Color(0xFF1A237E)),
-                  onPressed: _addLoan,
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (_loans.isEmpty)
-              const Text('Aucun prêt actif.')
-            else
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                itemCount: _loans.length,
-                itemBuilder: (context, index) {
-                  final loan = _loans[index];
-                  return ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(
-                      Icons.monetization_on,
-                      color: Colors.orange,
-                    ),
-                    title: Text(
-                      '${loan.totalAmount} DA (${loan.monthlyAmount}/mois)',
-                    ),
-                    subtitle: Text(
-                      'Début: ${DateFormat('dd/MM/yyyy').format(loan.startDate)}',
-                    ),
-                    trailing: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        IconButton(
-                          icon: const Icon(Icons.edit, color: Colors.blue),
-                          onPressed: () => _editLoan(loan),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.red),
-                          onPressed: () => _deleteLoan(loan),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _editLoan(Loan loan) async {
-    final amountController = TextEditingController(
-      text: loan.totalAmount.toString(),
-    );
-    final monthlyController = TextEditingController(
-      text: loan.monthlyAmount.toString(),
-    );
-    final reasonController = TextEditingController(text: loan.reason);
-
-    await showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Modifier Prêt'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountController,
-              decoration: const InputDecoration(
-                labelText: 'Montant Total (DA)',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: monthlyController,
-              decoration: const InputDecoration(
-                labelText: 'Retenue Mensuelle (DA)',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(labelText: 'Motif'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final total = double.tryParse(amountController.text);
-              final monthly = double.tryParse(monthlyController.text);
-
-              if (total != null && monthly != null) {
-                await DatabaseHelper.instance.updateLoan({
-                  'id': loan.id,
-                  'employeeId': _employee.id,
-                  'totalAmount': total,
-                  'monthlyAmount': monthly,
-                  'startDate': loan.startDate.toIso8601String(),
-                  'isActive': loan.isActive ? 1 : 0,
-                  'reason': reasonController.text,
-                });
-                _refreshData();
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Enregistrer'),
-          ),
-        ],
-      ),
-    );
-  }
-
   Future<void> _deleteLoan(Loan loan) async {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Confirmer la suppression'),
-        content: const Text('Êtes-vous sûr de vouloir supprimer ce prêt ?'),
+        title: const Text('Confirmer'),
+        content: const Text('Supprimer ce prêt ?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -769,223 +921,102 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen> {
     }
   }
 
-  Widget _buildInfoSection(String title, List<Widget> children) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 16,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF1A237E),
-          ),
-        ),
-        const Divider(),
-        ...children,
-      ],
+  void _calculateTermination() {
+    final service = PayrollService();
+    final balance = service.calculateTerminationBalance(
+      _employee,
+      DateTime.now(),
+      _events,
     );
-  }
 
-  Widget _buildInfoRow(String label, String value, {bool isPhone = false}) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4.0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox(
-            width: 120,
-            child: Text(
-              '$label:',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                color: Colors.grey.shade700,
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(
+          'Solde de tout compte',
+          style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Montant à payer:', style: GoogleFonts.poppins()),
+            const SizedBox(height: 8),
+            Text(
+              '${balance.toStringAsFixed(2)} DA',
+              style: GoogleFonts.poppins(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.green,
               ),
             ),
-          ),
-          Expanded(
-            child: isPhone && value != 'N/A'
-                ? InkWell(
-                    onTap: () => _makePhoneCall(value),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.phone, size: 16, color: Colors.blue),
-                        const SizedBox(width: 4),
-                        Text(
-                          value,
-                          style: const TextStyle(
-                            color: Colors.blue,
-                            fontWeight: FontWeight.bold,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                : Text(value, style: const TextStyle(color: Color(0xFF263238))),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Fermer'),
           ),
         ],
       ),
     );
   }
 
-  Future<void> _makePhoneCall(String phoneNumber) async {
-    // Keep only digits and +
-    final sanitizedNumber = phoneNumber.replaceAll(RegExp(r'[^\d+]'), '');
-    final Uri launchUri = Uri(scheme: 'tel', path: sanitizedNumber);
-    if (await canLaunchUrl(launchUri)) {
-      await launchUrl(launchUri, mode: LaunchMode.externalApplication);
-    } else {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Impossible de lancer l\'appel')),
-        );
-      }
+  Color _getColorForEvent(EventType type) {
+    switch (type) {
+      case EventType.absence:
+        return Colors.red;
+      case EventType.retard:
+        return Colors.orange;
+      case EventType.heureSup:
+      case EventType.jourSup:
+        return Colors.green;
+      case EventType.conge:
+        return Colors.blue;
+      default:
+        return Colors.grey;
     }
-  }
-
-  Widget _buildRecentEvents() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const Text(
-          'Événements Récents',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Color(0xFF263238),
-          ),
-        ),
-        const SizedBox(height: 12),
-        if (_isLoading)
-          const Center(child: CircularProgressIndicator())
-        else if (_events.isEmpty)
-          const Center(child: Text('Aucun événement récent.'))
-        else
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: _events.take(5).length,
-            itemBuilder: (context, index) {
-              final event = _events[index];
-              return Card(
-                elevation: 0,
-                color: Colors.white,
-                margin: const EdgeInsets.only(bottom: 8),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: ListTile(
-                  leading: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.shade50,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Icon(
-                      _getIconForEvent(event.type),
-                      color: Colors.blue,
-                      size: 20,
-                    ),
-                  ),
-                  title: Text(
-                    event.type.toString().split('.').last.toUpperCase(),
-                    style: const TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                  subtitle: Text(DateFormat('dd/MM/yyyy').format(event.date)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        '${event.value}',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                      PopupMenuButton<String>(
-                        onSelected: (value) async {
-                          if (value == 'edit') {
-                            final result = await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => EventFormScreen(
-                                  employee: _employee,
-                                  event: event,
-                                ),
-                              ),
-                            );
-                            if (result == true) _refreshData();
-                          } else if (value == 'delete') {
-                            final confirm = await showDialog<bool>(
-                              context: context,
-                              builder: (context) => AlertDialog(
-                                title: const Text('Supprimer Événement'),
-                                content: const Text(
-                                  'Êtes-vous sûr de vouloir supprimer cet événement ?',
-                                ),
-                                actions: [
-                                  TextButton(
-                                    onPressed: () =>
-                                        Navigator.pop(context, false),
-                                    child: const Text('Annuler'),
-                                  ),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.red,
-                                    ),
-                                    onPressed: () =>
-                                        Navigator.pop(context, true),
-                                    child: const Text('Supprimer'),
-                                  ),
-                                ],
-                              ),
-                            );
-
-                            if (confirm == true) {
-                              await DatabaseHelper.instance.deleteEvent(
-                                event.id!,
-                              );
-                              _refreshData();
-                            }
-                          }
-                        },
-                        itemBuilder: (context) => [
-                          const PopupMenuItem(
-                            value: 'edit',
-                            child: Text('Modifier'),
-                          ),
-                          const PopupMenuItem(
-                            value: 'delete',
-                            child: Text(
-                              'Supprimer',
-                              style: TextStyle(color: Colors.red),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            },
-          ),
-      ],
-    );
   }
 
   IconData _getIconForEvent(EventType type) {
     switch (type) {
       case EventType.absence:
-        return Icons.cancel_outlined;
+        return Icons.cancel;
       case EventType.retard:
-        return Icons.timer_outlined;
-      case EventType.heureSup:
         return Icons.access_time;
-      case EventType.pret:
-        return Icons.money_off;
+      case EventType.heureSup:
+        return Icons.timer;
+      case EventType.jourSup:
+        return Icons.calendar_today;
+      case EventType.conge:
+        return Icons.beach_access;
       default:
-        return Icons.event;
+        return Icons.info;
+    }
+  }
+
+  String _getEventTitle(EventType type) {
+    switch (type) {
+      case EventType.absence:
+        return 'Absence';
+      case EventType.retard:
+        return 'Retard';
+      case EventType.heureSup:
+        return 'Heure Sup.';
+      case EventType.jourSup:
+        return 'Jour Sup.';
+      case EventType.conge:
+        return 'Congé';
+      case EventType.acompte:
+        return 'Acompte';
+      case EventType.pret:
+        return 'Prêt';
+      case EventType.remboursement:
+        return 'Remboursement';
+      case EventType.pont:
+        return 'Pont';
+      case EventType.modificationSolde:
+        return 'Modif. Solde';
     }
   }
 }

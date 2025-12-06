@@ -1,6 +1,7 @@
 import '../models/employee.dart';
 import '../models/event.dart';
 import '../models/loan.dart';
+import '../models/payslip_data.dart';
 import '../database/database_helper.dart';
 
 class PayrollService {
@@ -122,5 +123,153 @@ class PayrollService {
     }
 
     return salary < 0 ? 0 : salary;
+  }
+
+  Future<PayslipData> calculatePayslip(
+    Employee employee,
+    DateTime month,
+    List<Event> events,
+  ) async {
+    double baseSalary = employee.baseSalary;
+    double dailyRate = baseSalary / 22;
+    double hourlyRate = dailyRate / 8;
+
+    List<PayslipLine> earnings = [];
+    List<PayslipLine> deductions = [];
+
+    // Base Salary
+    earnings.add(PayslipLine(label: 'Salaire de Base', amount: baseSalary));
+
+    double currentSalary = baseSalary;
+
+    // Process Events (Grouped)
+    Map<EventType, List<Event>> groupedEvents = {};
+    for (var event in events) {
+      if (event.date.year == month.year && event.date.month == month.month) {
+        if (!groupedEvents.containsKey(event.type)) {
+          groupedEvents[event.type] = [];
+        }
+        groupedEvents[event.type]!.add(event);
+      }
+    }
+
+    groupedEvents.forEach((type, typeEvents) {
+      double totalValue = typeEvents.fold(0, (sum, e) => sum + e.value);
+
+      switch (type) {
+        case EventType.absence:
+          double amount = totalValue * dailyRate;
+          deductions.add(
+            PayslipLine(
+              label: 'Absence (Total: $totalValue jours)',
+              value: totalValue,
+              rate: dailyRate,
+              amount: amount,
+            ),
+          );
+          currentSalary -= amount;
+          break;
+        case EventType.retard:
+          double amount = totalValue * hourlyRate;
+          deductions.add(
+            PayslipLine(
+              label: 'Retard (Total: $totalValue heures)',
+              value: totalValue,
+              rate: hourlyRate,
+              amount: amount,
+            ),
+          );
+          currentSalary -= amount;
+          break;
+        case EventType.heureSup:
+          double amount = totalValue * hourlyRate * 1.5;
+          earnings.add(
+            PayslipLine(
+              label: 'Heures Sup (Total: $totalValue h @ 150%)',
+              value: totalValue,
+              rate: hourlyRate * 1.5,
+              amount: amount,
+            ),
+          );
+          currentSalary += amount;
+          break;
+        case EventType.jourSup:
+          double amount = totalValue * dailyRate;
+          earnings.add(
+            PayslipLine(
+              label: 'Jours Sup (Total: $totalValue j)',
+              value: totalValue,
+              rate: dailyRate,
+              amount: amount,
+            ),
+          );
+          currentSalary += amount;
+          break;
+        case EventType.acompte:
+          deductions.add(
+            PayslipLine(label: 'Acompte (Total)', amount: totalValue),
+          );
+          currentSalary -= totalValue;
+          break;
+        case EventType.remboursement:
+          deductions.add(
+            PayslipLine(label: 'Remboursement (Total)', amount: totalValue),
+          );
+          currentSalary -= totalValue;
+          break;
+        default:
+          break;
+      }
+    });
+
+    // Process Loans with Deferral Check
+    List<Loan> loans = (await DatabaseHelper.instance.getLoans(
+      employee.id!,
+    )).map((e) => Loan.fromMap(e)).where((l) => l.isActive).toList();
+
+    final monthStr = "${month.year}-${month.month.toString().padLeft(2, '0')}";
+
+    for (var loan in loans) {
+      // Check if deferred
+      final deferrals = await DatabaseHelper.instance.getLoanDeferrals(
+        loan.id!,
+      );
+      if (deferrals.contains(monthStr)) {
+        continue; // Skip this month
+      }
+
+      if (loan.startDate.isBefore(month) ||
+          (loan.startDate.year == month.year &&
+              loan.startDate.month == month.month)) {
+        deductions.add(
+          PayslipLine(
+            label: 'Prêt (${loan.reason ?? "Avance"})',
+            amount: loan.monthlyAmount,
+          ),
+        );
+        currentSalary -= loan.monthlyAmount;
+      }
+    }
+
+    // Calculate Totals
+    double totalEarnings = earnings.fold(0, (sum, item) => sum + item.amount);
+    double totalDeductions = deductions.fold(
+      0,
+      (sum, item) => sum + item.amount,
+    );
+
+    return PayslipData(
+      period: month,
+      baseSalary: baseSalary,
+      dailyRate: dailyRate,
+      hourlyRate: hourlyRate,
+      workedDays: 22, // Simplified
+      earnings: earnings,
+      deductions: deductions,
+      grossSalary:
+          totalEarnings, // Simplified, assuming base is part of earnings
+      totalDeductions: totalDeductions,
+      netSalary: currentSalary < 0 ? 0 : currentSalary,
+    );
   }
 }

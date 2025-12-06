@@ -23,6 +23,7 @@ class Employee {
   final String? terminationReason;
   final double initialLeaveBalance; // New field for manual leave balance
   final double manualLeaveTaken; // New field for manual leave taken
+  final String? position; // New field
 
   Employee({
     this.id,
@@ -47,6 +48,7 @@ class Employee {
     this.terminationReason,
     this.initialLeaveBalance = 0.0,
     this.manualLeaveTaken = 0.0,
+    this.position,
   });
 
   int? get age {
@@ -84,6 +86,7 @@ class Employee {
       'terminationReason': terminationReason,
       'initialLeaveBalance': initialLeaveBalance,
       'manualLeaveTaken': manualLeaveTaken,
+      'position': position,
     };
   }
 
@@ -116,6 +119,7 @@ class Employee {
       terminationReason: map['terminationReason'],
       initialLeaveBalance: map['initialLeaveBalance'] ?? 0.0,
       manualLeaveTaken: map['manualLeaveTaken'] ?? 0.0,
+      position: map['position'],
     );
   }
 }

@@ -53,7 +53,7 @@ class _EventFormScreenState extends State<EventFormScreen> {
         await DatabaseHelper.instance.addEvent(event.toMap());
       } else {
         final updatedEvent = event.toMap();
-        updatedEvent['id'] = widget.event!.id;
+        updatedEvent['id'] = widget.event!.id; // Ensure ID is preserved
         await DatabaseHelper.instance.updateEvent(updatedEvent);
       }
 

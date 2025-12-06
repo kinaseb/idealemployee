@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 3,
+      version: 5,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -34,10 +34,21 @@ class DatabaseHelper {
         'ALTER TABLE Employee ADD COLUMN initialLeaveBalance REAL DEFAULT 0.0',
       );
     }
-    if (oldVersion < 3) {
-      await db.execute(
-        'ALTER TABLE Employee ADD COLUMN manualLeaveTaken REAL DEFAULT 0.0',
-      );
+    if (oldVersion < 4) {
+      await db.execute('ALTER TABLE Employee ADD COLUMN position TEXT');
+    }
+    if (oldVersion < 5) {
+      const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+      const integerType = 'INTEGER NOT NULL';
+      const textType = 'TEXT NOT NULL';
+      await db.execute('''
+        CREATE TABLE LoanDeferrals (
+          id $idType,
+          loanId $integerType,
+          deferredMonth $textType,
+          FOREIGN KEY (loanId) REFERENCES Loans (id) ON DELETE CASCADE
+        )
+      ''');
     }
   }
 
@@ -71,7 +82,9 @@ CREATE TABLE Employee (
   emergencyPhone $textNullable,
   emergencyContactName $textNullable,
   terminationReason $textNullable,
-  initialLeaveBalance $realType DEFAULT 0.0
+  initialLeaveBalance $realType DEFAULT 0.0,
+  manualLeaveTaken $realType DEFAULT 0.0,
+  position $textNullable
   )
 ''');
 
@@ -125,6 +138,20 @@ CREATE TABLE Loans (
   FOREIGN KEY (employeeId) REFERENCES Employee (id) ON DELETE CASCADE
   )
 ''');
+
+    await db.execute('''
+CREATE TABLE LoanDeferrals (
+  id $idType,
+  loanId $integerType,
+  deferredMonth $textType,
+  FOREIGN KEY (loanId) REFERENCES Loans (id) ON DELETE CASCADE
+)
+''');
+  }
+
+  Future<int> addEmployee(Map<String, dynamic> row) async {
+    final db = await instance.database;
+    return await db.insert('Employee', row);
   }
 
   Future<List<Map<String, dynamic>>> getEvents(int employeeId) async {
@@ -135,6 +162,11 @@ CREATE TABLE Loans (
       whereArgs: [employeeId],
       orderBy: 'date DESC',
     );
+  }
+
+  Future<List<Map<String, dynamic>>> getAllEvents() async {
+    final db = await instance.database;
+    return await db.query('Events', orderBy: 'date DESC');
   }
 
   // Salary History Methods
@@ -169,6 +201,16 @@ CREATE TABLE Loans (
     );
   }
 
+  Future<int> updateLeaveRequestStatus(int id, String status) async {
+    final db = await instance.database;
+    return await db.update(
+      'LeaveRequests',
+      {'status': status},
+      where: 'id = ?',
+      whereArgs: [id],
+    );
+  }
+
   // Loan Methods
   Future<int> addLoan(Map<String, dynamic> row) async {
     final db = await instance.database;
@@ -198,6 +240,35 @@ CREATE TABLE Loans (
   Future<int> deleteLoan(int id) async {
     final db = await instance.database;
     return await db.delete('Loans', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // Loan Deferral Methods
+  Future<int> addLoanDeferral(int loanId, String month) async {
+    final db = await instance.database;
+    return await db.insert('LoanDeferrals', {
+      'loanId': loanId,
+      'deferredMonth': month,
+    });
+  }
+
+  Future<List<String>> getLoanDeferrals(int loanId) async {
+    final db = await instance.database;
+    final result = await db.query(
+      'LoanDeferrals',
+      columns: ['deferredMonth'],
+      where: 'loanId = ?',
+      whereArgs: [loanId],
+    );
+    return result.map((e) => e['deferredMonth'] as String).toList();
+  }
+
+  Future<int> removeLoanDeferral(int loanId, String month) async {
+    final db = await instance.database;
+    return await db.delete(
+      'LoanDeferrals',
+      where: 'loanId = ? AND deferredMonth = ?',
+      whereArgs: [loanId, month],
+    );
   }
 
   // Event Methods

@@ -7,8 +7,9 @@ import '../models/event.dart';
 
 class LeaveBalanceDialog extends StatefulWidget {
   final Employee employee;
+  final Function(double, double)? onSave;
 
-  const LeaveBalanceDialog({super.key, required this.employee});
+  const LeaveBalanceDialog({super.key, required this.employee, this.onSave});
 
   @override
   State<LeaveBalanceDialog> createState() => _LeaveBalanceDialogState();
@@ -151,6 +152,7 @@ class _LeaveBalanceDialogState extends State<LeaveBalanceDialog> {
         manualLeaveTaken: newManualTaken,
       );
 
+      if (!mounted) return;
       await Provider.of<EmployeeProvider>(
         context,
         listen: false,
@@ -180,6 +182,7 @@ class _LeaveBalanceDialogState extends State<LeaveBalanceDialog> {
       }
 
       if (mounted) {
+        widget.onSave?.call(newInitialBalance, newManualTaken);
         Navigator.pop(context);
         ScaffoldMessenger.of(
           context,

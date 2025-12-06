@@ -1,12 +1,17 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:intl/intl.dart';
+import 'package:fl_chart/fl_chart.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../models/event.dart';
 import '../models/employee.dart';
 import '../providers/employee_provider.dart';
 import '../database/database_helper.dart';
 import 'employee_detail_screen.dart';
+// Removed seeder import
+
+import '../widgets/export_configuration_dialog.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -103,185 +108,448 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _handleStatusChange(
+    Employee employee,
+    String targetListTitle,
+  ) async {
+    final today = DateTime.now();
+    final dateStr = today.toIso8601String();
+
+    try {
+      // Determine target status based on list title
+      // Titles are passed as 'Présents', 'Absents', 'En Congé'
+
+      if (targetListTitle.startsWith('Absents')) {
+        // Move to Absent -> Create Absence Event
+        await DatabaseHelper.instance.addEvent({
+          'employeeId': employee.id,
+          'type': EventType.absence.index,
+          'date': dateStr,
+          'value': 1.0, // Default to 1 day
+          'comment': 'Absence signalée via Dashboard (Drag & Drop)',
+        });
+      } else if (targetListTitle.startsWith('Présents')) {
+        // Move to Present -> Remove any Absence/Leave for today
+        final events = await DatabaseHelper.instance.getEvents(employee.id!);
+        for (var e in events) {
+          final eventDate = DateTime.parse(e['date']);
+          // Check if event is today
+          final eventDay = DateTime(
+            eventDate.year,
+            eventDate.month,
+            eventDate.day,
+          );
+          final todayDay = DateTime(today.year, today.month, today.day);
+
+          if (eventDay.isAtSameMomentAs(todayDay)) {
+            await DatabaseHelper.instance.deleteEvent(e['id']);
+          }
+        }
+      } else if (targetListTitle.startsWith('En Congé')) {
+        // Move to Leave -> Create Leave Event (1 day default)
+        await DatabaseHelper.instance.addEvent({
+          'employeeId': employee.id,
+          'type': EventType.conge.index,
+          'date': dateStr,
+          'value': 1.0, // Default to 1 day
+          'comment': 'Congé signalé via Dashboard (Drag & Drop)',
+        });
+      }
+
+      // Refresh UI
+      await _fetchDailyStatus();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Statut de ${employee.firstName} mis à jour')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('Erreur: $e')));
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
-      body: SafeArea(
-        child: CustomScrollView(
-          slivers: [
-            SliverAppBar(
-              expandedHeight: 100.0,
-              floating: false,
-              pinned: true,
-              backgroundColor: const Color(0xFF1A237E),
-              flexibleSpace: FlexibleSpaceBar(
-                title: const Text(
-                  'Tableau de Bord',
-                  style: TextStyle(color: Colors.white, fontSize: 18),
-                ),
-                background: Container(
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1A237E), Color(0xFF3949AB)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                  ),
-                ),
-              ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.refresh, color: Colors.white),
-                  onPressed: _fetchDailyStatus,
-                ),
-              ],
-            ),
-            if (_isLoading)
-              const SliverFillRemaining(
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: Text(
+          'Tableau de Bord RH',
+          style: GoogleFonts.poppins(
+            color: Colors.black,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        centerTitle: true,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh, color: Colors.black),
+            onPressed: _fetchDailyStatus,
+          ),
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Colors.black),
+            color: Colors.white, // Fix background color
+            surfaceTintColor: Colors.white, // Fix surface tint
+            onSelected: (value) {
+              if (value == 'export') {
+                showDialog(
+                  context: context,
+                  builder: (_) => const ExportConfigurationDialog(),
+                );
+              }
+            },
+            itemBuilder: (BuildContext context) {
+              return [
+                PopupMenuItem<String>(
+                  value: 'export',
+                  child: Row(
                     children: [
+                      const Icon(Icons.ios_share, color: Colors.blue),
+                      const SizedBox(width: 8),
                       Text(
-                        'Aujourd\'hui: ${DateFormat('dd MMMM yyyy', 'fr_FR').format(DateTime.now())}',
-                        style: const TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF263238),
-                        ),
+                        'Exporter / Partager',
+                        style: GoogleFonts.poppins(color: Colors.black87),
                       ),
-                      const SizedBox(height: 16),
-                      _buildEmployeeCategoryCard(
-                        'Présents',
-                        _presentEmployees,
-                        Colors.green,
-                        Icons.check_circle_outline,
-                        initiallyExpanded: true,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildEmployeeCategoryCard(
-                        'Absents',
-                        _absentEmployees,
-                        Colors.red,
-                        Icons.cancel_outlined,
-                      ),
-                      const SizedBox(height: 12),
-                      _buildEmployeeCategoryCard(
-                        'En Congé',
-                        _onLeaveEmployees,
-                        Colors.orange,
-                        Icons.beach_access,
-                      ),
-                      const SizedBox(height: 80),
                     ],
                   ),
                 ),
+              ];
+            },
+          ),
+        ],
+      ),
+      body: _isLoading
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.all(16.0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Summary Cards Row
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildSummaryCard(
+                          'Présents',
+                          _presentEmployees.length,
+                          Colors.blue.shade50,
+                          Colors.blue,
+                          Icons.check_circle,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildSummaryCard(
+                          'Absents',
+                          _absentEmployees.length,
+                          Colors.red.shade50,
+                          Colors.red,
+                          Icons.cancel,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _buildSummaryCard(
+                          'Retards',
+                          0, // Placeholder
+                          Colors.orange.shade50,
+                          Colors.orange,
+                          Icons.access_time,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Chart Section
+                  Text(
+                    'Statistiques de Présence',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Container(
+                    height: 300,
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.grey.shade200),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.grey.withOpacity(0.05),
+                          spreadRadius: 2,
+                          blurRadius: 10,
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: PieChart(
+                            PieChartData(
+                              sectionsSpace: 2,
+                              centerSpaceRadius: 40,
+                              sections: [
+                                PieChartSectionData(
+                                  color: Colors.blue,
+                                  value: _presentEmployees.length.toDouble(),
+                                  title: '${_presentEmployees.length}',
+                                  radius: 50,
+                                  titleStyle: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                PieChartSectionData(
+                                  color: Colors.red,
+                                  value: _absentEmployees.length.toDouble(),
+                                  title: '${_absentEmployees.length}',
+                                  radius: 50,
+                                  titleStyle: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                PieChartSectionData(
+                                  color: Colors.orange,
+                                  value: _onLeaveEmployees.length.toDouble(),
+                                  title: '${_onLeaveEmployees.length}',
+                                  radius: 50,
+                                  titleStyle: GoogleFonts.poppins(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildLegendItem('Présents', Colors.blue),
+                            const SizedBox(height: 8),
+                            _buildLegendItem('Absents', Colors.red),
+                            const SizedBox(height: 8),
+                            _buildLegendItem('En Congé', Colors.orange),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  const SizedBox(height: 24),
+                  // Employee Lists (Expandable)
+                  _buildExpandableList(
+                    'Présents',
+                    _presentEmployees,
+                    Colors.blue,
+                  ),
+                  const SizedBox(height: 12),
+                  _buildExpandableList('Absents', _absentEmployees, Colors.red),
+                  const SizedBox(height: 12),
+                  _buildExpandableList(
+                    'En Congé',
+                    _onLeaveEmployees,
+                    Colors.orange,
+                  ),
+                  const SizedBox(height: 80),
+                ],
               ),
-          ],
+            ),
+    );
+  }
+
+  Widget _buildLegendItem(String title, Color color) {
+    return Row(
+      children: [
+        Container(
+          width: 12,
+          height: 12,
+          decoration: BoxDecoration(shape: BoxShape.circle, color: color),
         ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: GoogleFonts.poppins(
+            fontSize: 14,
+            fontWeight: FontWeight.w500,
+            color: Colors.grey.shade700,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSummaryCard(
+    String title,
+    int count,
+    Color bgColor,
+    Color iconColor,
+    IconData icon,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        children: [
+          Icon(icon, size: 24, color: iconColor),
+          const SizedBox(height: 8),
+          Text(
+            title,
+            style: GoogleFonts.poppins(
+              fontSize: 12,
+              color: Colors.grey.shade700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            count.toString(),
+            style: GoogleFonts.poppins(
+              fontSize: 24,
+              fontWeight: FontWeight.bold,
+              color: Colors.black,
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildEmployeeCategoryCard(
+  Widget _buildExpandableList(
     String title,
     List<Employee> employees,
     Color color,
-    IconData icon, {
-    bool initiallyExpanded = false,
-  }) {
-    return Card(
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: ExpansionTile(
-        initiallyExpanded: initiallyExpanded,
-        leading: CircleAvatar(
-          backgroundColor: color.withOpacity(0.1),
-          child: Icon(icon, color: color),
-        ),
-        title: Text(
-          '$title (${employees.length})',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: color.withOpacity(0.8), // Slightly darker for text
-            fontSize: 16,
+  ) {
+    return DragTarget<Employee>(
+      onWillAccept: (data) => true,
+      onAccept: (employee) => _handleStatusChange(employee, title),
+      builder: (context, candidateData, rejectedData) {
+        return Card(
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: Colors.grey.shade200),
           ),
-        ),
-        children: [
-          if (employees.isEmpty)
-            const Padding(
-              padding: EdgeInsets.all(16.0),
-              child: Text('Aucun employé dans cette catégorie.'),
-            )
-          else
-            Padding(
-              padding: const EdgeInsets.all(8.0),
-              child: GridView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                  maxCrossAxisExtent: 100,
-                  childAspectRatio: 0.8,
-                  crossAxisSpacing: 8,
-                  mainAxisSpacing: 8,
-                ),
-                itemCount: employees.length,
-                itemBuilder: (context, index) {
-                  final employee = employees[index];
-                  return InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) =>
-                              EmployeeDetailScreen(employee: employee),
-                        ),
-                      );
-                    },
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Hero(
-                          tag: 'emp_${employee.id}',
+          child: ExpansionTile(
+            title: Text(
+              '$title (${employees.length})',
+              style: GoogleFonts.poppins(
+                fontWeight: FontWeight.w600,
+                color: Colors.amber,
+                fontSize: 16,
+              ),
+            ),
+            leading: CircleAvatar(
+              backgroundColor: color.withOpacity(0.1),
+              child: Icon(Icons.circle, color: color, size: 12),
+            ),
+            children: [
+              if (employees.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Text(
+                    'Aucun employé.',
+                    style: GoogleFonts.poppins(color: Colors.grey),
+                  ),
+                )
+              else
+                Padding(
+                  padding: const EdgeInsets.all(16.0),
+                  child: Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: employees.map((employee) {
+                      return LongPressDraggable<Employee>(
+                        data: employee,
+                        feedback: Material(
+                          elevation: 4,
+                          borderRadius: BorderRadius.circular(28),
                           child: CircleAvatar(
-                            radius: 30,
+                            radius: 28,
                             backgroundImage: employee.photoPath != null
                                 ? FileImage(File(employee.photoPath!))
                                 : null,
                             child: employee.photoPath == null
                                 ? Text(
                                     employee.firstName[0],
-                                    style: const TextStyle(
-                                      fontSize: 20,
+                                    style: GoogleFonts.poppins(
                                       fontWeight: FontWeight.bold,
+                                      color: Colors.white,
                                     ),
                                   )
                                 : null,
+                            backgroundColor: color.withOpacity(0.8),
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          employee.firstName,
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
+                        child: InkWell(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) =>
+                                    EmployeeDetailScreen(employee: employee),
+                              ),
+                            ).then((_) => _fetchDailyStatus());
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Hero(
+                                tag: 'emp_${employee.id}',
+                                child: CircleAvatar(
+                                  radius: 28,
+                                  backgroundImage: employee.photoPath != null
+                                      ? FileImage(File(employee.photoPath!))
+                                      : null,
+                                  child: employee.photoPath == null
+                                      ? Text(
+                                          employee.firstName[0],
+                                          style: GoogleFonts.poppins(
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.white,
+                                          ),
+                                        )
+                                      : null,
+                                  backgroundColor: color.withOpacity(0.8),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                employee.firstName,
+                                style: GoogleFonts.poppins(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
                           ),
-                          overflow: TextOverflow.ellipsis,
                         ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-        ],
-      ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

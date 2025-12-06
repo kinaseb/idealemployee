@@ -27,34 +27,50 @@ class MyApp extends StatelessWidget {
         title: 'Gestion Paie & RH',
         debugShowCheckedModeBanner: false,
         theme: ThemeData(
-          colorScheme: ColorScheme.fromSeed(
-            seedColor: const Color(0xFF1A237E), // Deep Indigo
-            brightness: Brightness.light,
+          brightness: Brightness.dark,
+          scaffoldBackgroundColor: const Color(0xFF1E1E2C),
+          colorScheme: const ColorScheme.dark(
+            primary: Color(0xFF536DFE),
+            secondary: Color(0xFFFF4081),
+            surface: Color(0xFF1E1E2C), // Used for background now
+            onPrimary: Colors.white,
+            onSecondary: Colors.white,
+            onSurface: Colors.white,
           ),
           useMaterial3: true,
-
-          // cardTheme removed to avoid type error
+          // cardTheme: CardTheme(...) // Removed due to type error in this environment
           appBarTheme: const AppBarTheme(
             centerTitle: true,
             backgroundColor: Colors.transparent,
             elevation: 0,
             titleTextStyle: TextStyle(
-              color: Colors.black87,
+              color: Colors.white,
               fontSize: 20,
               fontWeight: FontWeight.bold,
             ),
-            iconTheme: IconThemeData(color: Colors.black87),
+            iconTheme: IconThemeData(color: Colors.white),
           ),
           inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: const Color(0xFF2D2D44),
             border: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide.none,
             ),
-            filled: true,
-            fillColor: Colors.white,
+            hintStyle: TextStyle(color: Colors.grey[400]),
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 16,
               vertical: 14,
+            ),
+          ),
+          elevatedButtonTheme: ElevatedButtonThemeData(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF536DFE),
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
             ),
           ),
         ),

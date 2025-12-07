@@ -4,6 +4,7 @@ import 'dashboard_screen.dart';
 import 'employee_list_screen.dart';
 import 'validations_screen.dart';
 import 'global_history_screen.dart';
+import 'backup_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -20,6 +21,7 @@ class _MainScreenState extends State<MainScreen> {
     const ValidationsScreen(),
     const EmployeeListScreen(),
     const GlobalHistoryScreen(),
+    const BackupScreen(),
   ];
 
   void _onItemTapped(int index) {
@@ -72,6 +74,11 @@ class _MainScreenState extends State<MainScreen> {
               icon: Icon(Icons.history_outlined),
               activeIcon: Icon(Icons.history),
               label: 'Historique',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.backup_outlined),
+              activeIcon: Icon(Icons.backup),
+              label: 'Sauvegarde',
             ),
           ],
         ),

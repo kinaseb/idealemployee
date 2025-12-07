@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 5,
+      version: 6,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -49,6 +49,11 @@ class DatabaseHelper {
           FOREIGN KEY (loanId) REFERENCES Loans (id) ON DELETE CASCADE
         )
       ''');
+    }
+    if (oldVersion < 6) {
+      await db.execute(
+        'ALTER TABLE Employee ADD COLUMN manualLeaveTaken REAL DEFAULT 0.0',
+      );
     }
   }
 
@@ -294,6 +299,7 @@ CREATE TABLE LoanDeferrals (
 
   Future<void> close() async {
     final db = await instance.database;
-    db.close();
+    await db.close();
+    _database = null;
   }
 }

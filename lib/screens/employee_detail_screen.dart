@@ -357,7 +357,11 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                   },
                 ),
               ),
-              const SizedBox(width: 12),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
               Expanded(
                 child: _buildActionButton(
                   icon: Icons.add_alert,
@@ -476,9 +480,12 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         title: Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            Text(
-              'Gestion des Prêts',
-              style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+            Expanded(
+              child: Text(
+                'Gestion des Prêts',
+                style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             IconButton(
               icon: const Icon(Icons.add_circle, color: Color(0xFF1A237E)),

@@ -87,69 +87,122 @@ class _EventFormScreenState extends State<EventFormScreen> {
           widget.event == null ? 'Ajouter un Événement' : 'Modifier Événement',
         ),
       ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            children: [
-              DropdownButtonFormField<EventType>(
-                value: _selectedType,
-                decoration: const InputDecoration(
-                  labelText: 'Type d\'Événement',
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16.0),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              children: [
+                DropdownButtonFormField<EventType>(
+                  value: _selectedType,
+                  decoration: const InputDecoration(
+                    labelText: 'Type d\'Événement',
+                  ),
+                  items: EventType.values.map((type) {
+                    return DropdownMenuItem(
+                      value: type,
+                      child: Text(
+                        type.toString().split('.').last.toUpperCase(),
+                      ),
+                    );
+                  }).toList(),
+                  onChanged: (val) {
+                    setState(() {
+                      _selectedType = val!;
+                      _valueController.clear();
+                    });
+                  },
                 ),
-                items: EventType.values.map((type) {
-                  return DropdownMenuItem(
-                    value: type,
-                    child: Text(type.toString().split('.').last.toUpperCase()),
-                  );
-                }).toList(),
-                onChanged: (val) {
-                  setState(() {
-                    _selectedType = val!;
-                    _valueController.clear();
-                  });
-                },
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                title: Text(
-                  'Date: ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                const SizedBox(height: 16),
+                ListTile(
+                  title: Text(
+                    'Date: ${DateFormat('dd/MM/yyyy').format(_selectedDate)}',
+                  ),
+                  trailing: const Icon(Icons.calendar_today),
+                  onTap: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      initialDate: _selectedDate,
+                      firstDate: DateTime(2000),
+                      lastDate: DateTime(2100),
+                    );
+                    if (picked != null) {
+                      setState(() => _selectedDate = picked);
+                    }
+                  },
                 ),
-                trailing: const Icon(Icons.calendar_today),
-                onTap: () async {
-                  final picked = await showDatePicker(
-                    context: context,
-                    initialDate: _selectedDate,
-                    firstDate: DateTime(2000),
-                    lastDate: DateTime(2100),
-                  );
-                  if (picked != null) {
-                    setState(() => _selectedDate = picked);
-                  }
-                },
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _valueController,
-                decoration: InputDecoration(labelText: _getLabelForValue()),
-                keyboardType: TextInputType.number,
-                validator: (value) => value!.isEmpty ? 'Requis' : null,
-              ),
-              const SizedBox(height: 16),
-              TextFormField(
-                controller: _commentController,
-                decoration: const InputDecoration(
-                  labelText: 'Commentaire (Optionnel)',
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _valueController,
+                  decoration: InputDecoration(labelText: _getLabelForValue()),
+                  keyboardType: TextInputType.number,
+                  validator: (value) => value!.isEmpty ? 'Requis' : null,
                 ),
-                maxLines: 3,
-              ),
-              const SizedBox(height: 24),
-              ElevatedButton(
-                onPressed: _saveEvent,
-                child: const Text('Enregistrer'),
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _commentController,
+                  decoration: const InputDecoration(
+                    labelText: 'Commentaire (Optionnel)',
+                  ),
+                  maxLines: 3,
+                ),
+                const SizedBox(height: 24),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: _saveEvent,
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                    child: const Text('Enregistrer'),
+                  ),
+                ),
+                if (widget.event != null &&
+                    widget.event!.type == EventType.absence) ...[
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        // Convert to Leave
+                        final confirm = await showDialog<bool>(
+                          context: context,
+                          builder: (context) => AlertDialog(
+                            title: const Text('Convertir en Congé'),
+                            content: const Text(
+                              'Voulez-vous transformer cette absence en congé payé ?',
+                            ),
+                            actions: [
+                              TextButton(
+                                onPressed: () => Navigator.pop(context, false),
+                                child: const Text('Annuler'),
+                              ),
+                              ElevatedButton(
+                                onPressed: () => Navigator.pop(context, true),
+                                child: const Text('Convertir'),
+                              ),
+                            ],
+                          ),
+                        );
+
+                        if (confirm == true) {
+                          setState(() {
+                            _selectedType = EventType.conge;
+                            _commentController.text =
+                                '${_commentController.text} (Ex-Absence convertie)';
+                          });
+                          // Auto-save
+                          _saveEvent();
+                        }
+                      },
+                      icon: const Icon(Icons.transform),
+                      label: const Text('Convertir en Congé'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ),
         ),
       ),

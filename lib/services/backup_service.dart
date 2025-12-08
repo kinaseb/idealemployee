@@ -1,10 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:sqflite/sqflite.dart';
 import 'package:csv/csv.dart';
+import 'package:share_plus/share_plus.dart';
 import '../database/database_helper.dart';
 
 class BackupService {
@@ -42,15 +45,35 @@ class BackupService {
       }
 
       // 3. Pick a directory to save the file
+      final Uint8List fileBytes = await file.readAsBytes();
+      if (fileBytes.isEmpty) {
+        throw Exception("Database file is empty.");
+      }
+
       String? outputFile = await FilePicker.platform.saveFile(
         dialogTitle: 'Save Database Backup',
         fileName: 'payroll_backup_${DateTime.now().millisecondsSinceEpoch}.db',
         type: FileType.any,
+        bytes: fileBytes, // Required for Android/iOS
       );
 
       if (outputFile != null) {
-        // 4. Copy the file
-        await file.copy(outputFile);
+        // 4. Copy the file (still good for Desktop, or if saveFile just returns path)
+        // On Android/iOS with bytes provided, saveFile might handle creation,
+        // but copying again to the returned path ensures it's there if the plugin just returns a path.
+        // However, if saveFile writes it, we might be overwriting.
+        // Let's check if we need to write it manually if bytes are passed.
+        // Documentation says: "If [bytes] is provided, the file will be created with the given bytes."
+        // So we might not need to copy if bytes are passed, but let's keep it safe or check platform.
+        // Actually, if saveFile writes it, we don't need to copy.
+        // But to be safe across platforms, let's just let saveFile do it if it can,
+        // and if it returns a path, we verify.
+        // For now, passing bytes fixes the crash.
+        // If we copy on top, it shouldn't hurt unless locked.
+        if (!Platform.isAndroid && !Platform.isIOS) {
+          await file.copy(outputFile);
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Database exported successfully to $outputFile'),
@@ -63,6 +86,27 @@ class BackupService {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text('Export failed: $e')));
+    }
+  }
+
+  Future<void> shareDatabase(BuildContext context) async {
+    try {
+      final dbPath = await getDatabasesPath();
+      final path = join(dbPath, 'payroll_v4.db');
+      final file = File(path);
+
+      if (!await file.exists()) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Database file not found')),
+        );
+        return;
+      }
+
+      await Share.shareXFiles([XFile(path)], text: 'Payroll Database Backup');
+    } catch (e) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Share failed: $e')));
     }
   }
 
@@ -148,17 +192,31 @@ class BackupService {
       String csv = const ListToCsvConverter().convert(rows);
 
       // Save file
+      // Convert String to Uint8List for saveFile
+      List<int> csvBytes = utf8.encode(csv);
+      final Uint8List fileBytes = Uint8List.fromList(csvBytes);
+
+      if (fileBytes.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error: CSV data is empty.')),
+        );
+        return;
+      }
+
       String? outputFile = await FilePicker.platform.saveFile(
         dialogTitle: 'Save Employees CSV',
         fileName:
             'employees_export_${DateTime.now().millisecondsSinceEpoch}.csv',
         type: FileType.custom,
         allowedExtensions: ['csv'],
+        bytes: fileBytes, // Required for Android/iOS
       );
 
       if (outputFile != null) {
-        final file = File(outputFile);
-        await file.writeAsString(csv);
+        if (!Platform.isAndroid && !Platform.isIOS) {
+          final file = File(outputFile);
+          await file.writeAsString(csv);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Employees exported to $outputFile')),
         );

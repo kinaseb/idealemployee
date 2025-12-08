@@ -22,8 +22,10 @@ class PayslipScreen extends StatefulWidget {
 
 class _PayslipScreenState extends State<PayslipScreen> {
   DateTime _selectedDate = DateTime.now();
-  PayslipData? _payslipData;
+  List<PayslipLine> _earnings = [];
+  List<PayslipLine> _deductions = [];
   bool _isLoading = false;
+  bool _isPdfMode = false;
 
   @override
   void initState() {
@@ -46,8 +48,10 @@ class _PayslipScreenState extends State<PayslipScreen> {
 
     if (mounted) {
       setState(() {
-        _payslipData = data;
+        _earnings = data.earnings;
+        _deductions = data.deductions;
         _isLoading = false;
+        _isPdfMode = false;
       });
     }
   }
@@ -62,17 +66,55 @@ class _PayslipScreenState extends State<PayslipScreen> {
     _loadPayslip();
   }
 
+  void _addEarning() {
+    setState(() {
+      _earnings.add(PayslipLine(label: 'Nouvelle Prime', amount: 0));
+    });
+  }
+
+  void _addDeduction() {
+    setState(() {
+      _deductions.add(PayslipLine(label: 'Nouvelle Retenue', amount: 0));
+    });
+  }
+
+  void _removeEarning(int index) {
+    setState(() {
+      _earnings.removeAt(index);
+    });
+  }
+
+  void _removeDeduction(int index) {
+    setState(() {
+      _deductions.removeAt(index);
+    });
+  }
+
+  double get _totalEarnings =>
+      _earnings.fold(0, (sum, item) => sum + item.amount);
+  double get _totalDeductions =>
+      _deductions.fold(0, (sum, item) => sum + item.amount);
+  double get _netSalary =>
+      (_totalEarnings - _totalDeductions).clamp(0, double.infinity);
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Fiche de Paie'),
+        title: Text(_isPdfMode ? 'Aperçu PDF' : 'Édition Fiche de Paie'),
+        leading: _isPdfMode
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => setState(() => _isPdfMode = false),
+              )
+            : const BackButton(),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.monetization_on),
-            tooltip: 'Gérer les Prêts',
-            onPressed: _showLoanManagementDialog,
-          ),
+          if (!_isPdfMode)
+            IconButton(
+              icon: const Icon(Icons.monetization_on),
+              tooltip: 'Gérer les Prêts',
+              onPressed: _showLoanManagementDialog,
+            ),
         ],
       ),
       body: Column(
@@ -112,7 +154,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
           Expanded(
             child: _isLoading
                 ? const Center(child: CircularProgressIndicator())
-                : _payslipData != null
+                : _isPdfMode
                 ? PdfPreview(
                     build: (format) => _generatePdfDocument(),
                     canChangeOrientation: false,
@@ -123,7 +165,173 @@ class _PayslipScreenState extends State<PayslipScreen> {
                     pdfFileName:
                         'fiche_paie_${widget.employee.lastName}_${DateFormat('MM_yyyy').format(_selectedDate)}.pdf',
                   )
-                : const Center(child: Text('Erreur de chargement')),
+                : _buildEditor(),
+          ),
+        ],
+      ),
+      floatingActionButton: !_isPdfMode && !_isLoading
+          ? FloatingActionButton.extended(
+              onPressed: () => setState(() => _isPdfMode = true),
+              label: const Text('Générer PDF'),
+              icon: const Icon(Icons.picture_as_pdf),
+            )
+          : null,
+    );
+  }
+
+  Widget _buildEditor() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildSectionTitle('Gains', onAdd: _addEarning),
+          ..._earnings.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return _buildLineItem(
+              item,
+              (val) => setState(() => _earnings[index] = val),
+              () => _removeEarning(index),
+            );
+          }),
+          const Divider(height: 32),
+          _buildSectionTitle('Retenues', onAdd: _addDeduction),
+          ..._deductions.asMap().entries.map((entry) {
+            final index = entry.key;
+            final item = entry.value;
+            return _buildLineItem(
+              item,
+              (val) => setState(() => _deductions[index] = val),
+              () => _removeDeduction(index),
+            );
+          }),
+          const Divider(height: 32),
+          _buildSummary(),
+          const SizedBox(height: 80), // Space for FAB
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSectionTitle(String title, {required VoidCallback onAdd}) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+        ),
+        IconButton(
+          icon: const Icon(Icons.add_circle, color: Colors.blue),
+          onPressed: onAdd,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildLineItem(
+    PayslipLine item,
+    ValueChanged<PayslipLine> onChanged,
+    VoidCallback onRemove,
+  ) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: Row(
+          children: [
+            Expanded(
+              flex: 3,
+              child: TextFormField(
+                initialValue: item.label,
+                decoration: const InputDecoration(labelText: 'Libellé'),
+                onChanged: (val) => onChanged(
+                  PayslipLine(
+                    label: val,
+                    amount: item.amount,
+                    rate: item.rate,
+                    value: item.value,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 2,
+              child: TextFormField(
+                initialValue: item.amount.toStringAsFixed(2),
+                decoration: const InputDecoration(labelText: 'Montant'),
+                keyboardType: TextInputType.number,
+                onChanged: (val) {
+                  final amount = double.tryParse(val) ?? 0;
+                  onChanged(
+                    PayslipLine(
+                      label: item.label,
+                      amount: amount,
+                      rate: item.rate,
+                      value: item.value,
+                    ),
+                  );
+                },
+              ),
+            ),
+            IconButton(
+              icon: const Icon(Icons.delete, color: Colors.red),
+              onPressed: onRemove,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummary() {
+    return Card(
+      color: Colors.blue.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: Column(
+          children: [
+            _buildSummaryRow('Total Gains', _totalEarnings),
+            _buildSummaryRow(
+              'Total Retenues',
+              _totalDeductions,
+              isDeduction: true,
+            ),
+            const Divider(),
+            _buildSummaryRow('NET À PAYER', _netSalary, isBold: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSummaryRow(
+    String label,
+    double amount, {
+    bool isDeduction = false,
+    bool isBold = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              fontSize: isBold ? 18 : 14,
+            ),
+          ),
+          Text(
+            '${isDeduction ? "-" : ""}${amount.toStringAsFixed(2)} DA',
+            style: TextStyle(
+              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
+              fontSize: isBold ? 18 : 14,
+              color: isDeduction ? Colors.red : Colors.black,
+            ),
           ),
         ],
       ),
@@ -132,7 +340,20 @@ class _PayslipScreenState extends State<PayslipScreen> {
 
   Future<Uint8List> _generatePdfDocument() async {
     final pdf = pw.Document();
-    final data = _payslipData!;
+    // Use current state values
+    final data = PayslipData(
+      period: _selectedDate,
+      baseSalary: widget.employee.baseSalary,
+      dailyRate: 0, // Not critical for PDF display if not used directly
+      hourlyRate: 0,
+      workedDays: 22,
+      earnings: _earnings,
+      deductions: _deductions,
+      grossSalary: _totalEarnings,
+      totalDeductions: _totalDeductions,
+      netSalary: _netSalary,
+    );
+
     final currencyFormat = NumberFormat("#,##0.00", "fr_DZ");
 
     pdf.addPage(
@@ -198,25 +419,13 @@ class _PayslipScreenState extends State<PayslipScreen> {
               pw.TableHelper.fromTextArray(
                 context: context,
                 headerStyle: pw.TextStyle(fontWeight: pw.FontWeight.bold),
-                headers: ['Désignation', 'Base/Taux', 'Montant'],
+                headers: ['Désignation', 'Montant'],
                 data: [
                   ...data.earnings.map(
-                    (e) => [
-                      e.label,
-                      e.rate != null
-                          ? currencyFormat.format(e.rate)
-                          : (e.value?.toString() ?? '-'),
-                      currencyFormat.format(e.amount),
-                    ],
+                    (e) => [e.label, currencyFormat.format(e.amount)],
                   ),
                   ...data.deductions.map(
-                    (d) => [
-                      d.label,
-                      d.rate != null
-                          ? currencyFormat.format(d.rate)
-                          : (d.value?.toString() ?? '-'),
-                      '-${currencyFormat.format(d.amount)}',
-                    ],
+                    (d) => [d.label, '-${currencyFormat.format(d.amount)}'],
                   ),
                 ],
               ),

@@ -51,9 +51,14 @@ class DatabaseHelper {
       ''');
     }
     if (oldVersion < 6) {
-      await db.execute(
-        'ALTER TABLE Employee ADD COLUMN manualLeaveTaken REAL DEFAULT 0.0',
-      );
+      try {
+        await db.execute(
+          'ALTER TABLE Employee ADD COLUMN manualLeaveTaken REAL DEFAULT 0.0',
+        );
+      } catch (e) {
+        // Column might already exist
+        print('Error adding column manualLeaveTaken: $e');
+      }
     }
   }
 

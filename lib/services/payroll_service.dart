@@ -98,6 +98,9 @@ class PayrollService {
           case EventType.modificationSolde:
             // Manual leave balance modification, doesn't affect salary directly
             break;
+          case EventType.paiementConge:
+            salary += event.value;
+            break;
         }
       }
     }
@@ -216,6 +219,12 @@ class PayrollService {
             PayslipLine(label: 'Remboursement (Total)', amount: totalValue),
           );
           currentSalary -= totalValue;
+          break;
+        case EventType.paiementConge:
+          earnings.add(
+            PayslipLine(label: 'Encaissement Congés', amount: totalValue),
+          );
+          currentSalary += totalValue;
           break;
         default:
           break;

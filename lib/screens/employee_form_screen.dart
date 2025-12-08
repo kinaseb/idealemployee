@@ -187,13 +187,15 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
           IconButton(icon: const Icon(Icons.save), onPressed: _saveEmployee),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
-        child: Form(
-          key: _formKey,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
+
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16.0),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
               Center(
                 child: GestureDetector(
                   onTap: _pickImage,
@@ -401,11 +403,28 @@ class _EmployeeFormScreenState extends State<EmployeeFormScreen> {
                   maxLines: 3,
                 ),
               ],
+
+              const SizedBox(height: 32),
+              SafeArea(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _saveEmployee,
+                    icon: const Icon(Icons.save),
+                    label: const Text('Enregistrer'),
+                    style: ElevatedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      backgroundColor: Colors.blueAccent,
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+              ),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 
   Widget _buildSectionTitle(String title) {

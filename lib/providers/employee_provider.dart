@@ -32,8 +32,13 @@ class EmployeeProvider with ChangeNotifier {
 
   Future<void> addEmployee(Employee employee) async {
     final db = await DatabaseHelper.instance.database;
-    await db.insert('Employee', employee.toMap());
-    await fetchEmployees();
+    final id = await db.insert('Employee', employee.toMap());
+
+    // Optimistic update / Local update
+    final newEmployee = employee.copyWith(id: id);
+    _employees.add(newEmployee);
+    _applyFilters();
+    notifyListeners();
   }
 
   Future<void> updateEmployee(Employee employee) async {
@@ -44,13 +49,24 @@ class EmployeeProvider with ChangeNotifier {
       where: 'id = ?',
       whereArgs: [employee.id],
     );
-    await fetchEmployees();
+
+    // Local update
+    final index = _employees.indexWhere((e) => e.id == employee.id);
+    if (index != -1) {
+      _employees[index] = employee;
+      _applyFilters();
+      notifyListeners();
+    }
   }
 
   Future<void> deleteEmployee(int id) async {
     final db = await DatabaseHelper.instance.database;
     await db.delete('Employee', where: 'id = ?', whereArgs: [id]);
-    await fetchEmployees();
+
+    // Local update
+    _employees.removeWhere((e) => e.id == id);
+    _applyFilters();
+    notifyListeners();
   }
 
   void setSearchQuery(String query) {

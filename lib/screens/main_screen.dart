@@ -5,6 +5,7 @@ import 'employee_list_screen.dart';
 import 'validations_screen.dart';
 import 'global_history_screen.dart';
 import 'backup_screen.dart';
+import 'reports_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -18,6 +19,7 @@ class _MainScreenState extends State<MainScreen> {
 
   final List<Widget> _screens = [
     const DashboardScreen(),
+    const ReportsScreen(),
     const ValidationsScreen(),
     const EmployeeListScreen(),
     const GlobalHistoryScreen(),
@@ -58,7 +60,12 @@ class _MainScreenState extends State<MainScreen> {
             BottomNavigationBarItem(
               icon: Icon(Icons.dashboard_outlined),
               activeIcon: Icon(Icons.dashboard),
-              label: 'Accueil',
+              label: 'Tableau de Bord',
+            ),
+            BottomNavigationBarItem(
+              icon: Icon(Icons.bar_chart_outlined),
+              activeIcon: Icon(Icons.bar_chart),
+              label: 'Rapports',
             ),
             BottomNavigationBarItem(
               icon: Icon(Icons.check_circle_outline),

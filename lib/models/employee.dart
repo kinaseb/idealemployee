@@ -62,6 +62,59 @@ class Employee {
     return age;
   }
 
+  // Méthode pour créer une copie modifiée de l'employé
+  Employee copyWith({
+    int? id,
+    String? firstName,
+    String? lastName,
+    String? photoPath,
+    double? baseSalary,
+    DateTime? hireDate,
+    List<int>? weekendDays,
+    bool? isActive,
+    String? phone1,
+    String? phone2,
+    String? address,
+    DateTime? birthDate,
+    String? birthPlace,
+    String? nin,
+    String? ssn,
+    String? bloodGroup,
+    String? educationLevel,
+    String? emergencyPhone,
+    String? emergencyContactName,
+    String? terminationReason,
+    double? initialLeaveBalance,
+    double? manualLeaveTaken,
+    String? position,
+  }) {
+    return Employee(
+      id: id ?? this.id,
+      firstName: firstName ?? this.firstName,
+      lastName: lastName ?? this.lastName,
+      photoPath: photoPath ?? this.photoPath,
+      baseSalary: baseSalary ?? this.baseSalary,
+      hireDate: hireDate ?? this.hireDate,
+      weekendDays: weekendDays ?? this.weekendDays,
+      isActive: isActive ?? this.isActive,
+      phone1: phone1 ?? this.phone1,
+      phone2: phone2 ?? this.phone2,
+      address: address ?? this.address,
+      birthDate: birthDate ?? this.birthDate,
+      birthPlace: birthPlace ?? this.birthPlace,
+      nin: nin ?? this.nin,
+      ssn: ssn ?? this.ssn,
+      bloodGroup: bloodGroup ?? this.bloodGroup,
+      educationLevel: educationLevel ?? this.educationLevel,
+      emergencyPhone: emergencyPhone ?? this.emergencyPhone,
+      emergencyContactName: emergencyContactName ?? this.emergencyContactName,
+      terminationReason: terminationReason ?? this.terminationReason,
+      initialLeaveBalance: initialLeaveBalance ?? this.initialLeaveBalance,
+      manualLeaveTaken: manualLeaveTaken ?? this.manualLeaveTaken,
+      position: position ?? this.position,
+    );
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,

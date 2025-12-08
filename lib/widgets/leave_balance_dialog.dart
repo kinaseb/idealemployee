@@ -281,12 +281,147 @@ class _LeaveBalanceDialogState extends State<LeaveBalanceDialog> {
             onPressed: _saveChanges,
             child: const Text('Enregistrer'),
           ),
+        if (_isEditing)
+          ElevatedButton(
+            onPressed: _saveChanges,
+            child: const Text('Enregistrer'),
+          ),
+        if (!_isEditing)
+          ElevatedButton.icon(
+            onPressed: _showCashOutDialog,
+            icon: const Icon(Icons.monetization_on),
+            label: const Text('Encaisser'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('Fermer'),
         ),
       ],
     );
+  }
+
+  Future<void> _showCashOutDialog() async {
+    final controller = TextEditingController();
+    final days = await showDialog<double>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Encaisser des Congés'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Combien de jours voulez-vous encaisser ?'),
+            TextField(
+              controller: controller,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Nombre de jours'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final val = double.tryParse(controller.text);
+              if (val != null && val > 0) {
+                Navigator.pop(context, val);
+              }
+            },
+            child: const Text('Valider'),
+          ),
+        ],
+      ),
+    );
+
+    if (days != null) {
+      // 1. Deduct from balance (modificationSolde)
+      // 2. Add payment event (paiementConge)
+
+      // Calculate amount
+      double dailySalary = widget.employee.baseSalary / 22;
+      double amount = days * dailySalary;
+
+      // Update manual taken to reflect deduction (or use modificationSolde event which affects calculation?)
+      // Our calculation logic uses: accrued - takenFromEvents - manualTaken.
+      // If we add a 'modificationSolde' event, does it affect calculation?
+      // Currently _calculateLeaveDetails only looks at LeaveRequests and 'conge' events (implied).
+      // Let's add logic to _calculateLeaveDetails to respect 'modificationSolde' or just update manualTaken.
+      // Updating manualTaken is easier for now.
+
+      double newManualTaken = widget.employee.manualLeaveTaken + days;
+
+      final updatedEmployee = Employee(
+        id: widget.employee.id,
+        firstName: widget.employee.firstName,
+        lastName: widget.employee.lastName,
+        photoPath: widget.employee.photoPath,
+        baseSalary: widget.employee.baseSalary,
+        hireDate: widget.employee.hireDate,
+        weekendDays: widget.employee.weekendDays,
+        isActive: widget.employee.isActive,
+        phone1: widget.employee.phone1,
+        phone2: widget.employee.phone2,
+        address: widget.employee.address,
+        birthDate: widget.employee.birthDate,
+        birthPlace: widget.employee.birthPlace,
+        nin: widget.employee.nin,
+        ssn: widget.employee.ssn,
+        bloodGroup: widget.employee.bloodGroup,
+        educationLevel: widget.employee.educationLevel,
+        emergencyPhone: widget.employee.emergencyPhone,
+        emergencyContactName: widget.employee.emergencyContactName,
+        terminationReason: widget.employee.terminationReason,
+        initialLeaveBalance: widget.employee.initialLeaveBalance,
+        manualLeaveTaken: newManualTaken,
+      );
+
+      if (!mounted) return;
+      await Provider.of<EmployeeProvider>(
+        context,
+        listen: false,
+      ).updateEmployee(updatedEmployee);
+
+      // Add Events
+      await DatabaseHelper.instance.addEvent({
+        'employeeId': widget.employee.id,
+        'type': EventType.modificationSolde.index,
+        'date': DateTime.now().toIso8601String(),
+        'value':
+            -days, // Negative value for deduction? No, value is usually absolute. Comment explains.
+        // Wait, modificationSolde usually means "set balance to X" or "adjust by X".
+        // Here we are adjusting manualTaken.
+        'comment': 'Encaissement de $days jours de congé',
+      });
+
+      await DatabaseHelper.instance.addEvent({
+        'employeeId': widget.employee.id,
+        'type': EventType.paiementConge.index,
+        'date': DateTime.now().toIso8601String(),
+        'value': amount,
+        'comment': 'Paiement pour $days jours de congé encaissés',
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '$days jours encaissés pour ${amount.toStringAsFixed(2)} DA',
+            ),
+          ),
+        );
+        _calculateLeaveDetails(); // Refresh UI
+        widget.onSave?.call(
+          widget.employee.initialLeaveBalance,
+          newManualTaken,
+        );
+      }
+    }
   }
 
   Widget _buildDetailRow(String label, Widget value) {

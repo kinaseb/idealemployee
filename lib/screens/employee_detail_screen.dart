@@ -13,6 +13,7 @@ import '../widgets/leave_balance_dialog.dart';
 import 'payslip_screen.dart';
 import 'history_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'leave_request_screen.dart';
 
 class EmployeeDetailScreen extends StatefulWidget {
   final Employee employee;
@@ -342,6 +343,23 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
               const SizedBox(width: 12),
               Expanded(
                 child: _buildActionButton(
+                  icon: Icons.add_circle_outline,
+                  label: 'Demande Congé',
+                  color: Colors.orange,
+                  onTap: () async {
+                    final result = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => LeaveRequestScreen(employee: _employee),
+                      ),
+                    );
+                    if (result == true) _refreshData();
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildActionButton(
                   icon: Icons.add_alert,
                   label: 'Signaler Mouvement',
                   color: Colors.redAccent,
@@ -422,25 +440,27 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
             },
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: ElevatedButton.icon(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => HistoryScreen(employee: _employee),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: ElevatedButton.icon(
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => HistoryScreen(employee: _employee),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.history),
+              label: const Text('Voir tout l\'historique'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF1A237E),
+                foregroundColor: Colors.white,
+                minimumSize: const Size(double.infinity, 50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
                 ),
-              );
-            },
-            icon: const Icon(Icons.history),
-            label: const Text('Voir tout l\'historique'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF1A237E),
-              foregroundColor: Colors.white,
-              minimumSize: const Size(double.infinity, 50),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
@@ -529,6 +549,130 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     );
   }
 
+  Future<void> _addLoan() async {
+    final amountController = TextEditingController();
+    final monthlyController = TextEditingController();
+    final monthsController = TextEditingController();
+    final reasonController = TextEditingController();
+    bool calculateByDuration = false;
+
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          return AlertDialog(
+            title: Text(
+              'Nouveau Prêt',
+              style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: amountController,
+                    decoration: const InputDecoration(
+                      labelText: 'Montant Total (DA)',
+                    ),
+                    keyboardType: TextInputType.number,
+                    onChanged: (val) {
+                      if (calculateByDuration &&
+                          monthsController.text.isNotEmpty) {
+                        final total = double.tryParse(val) ?? 0;
+                        final months = int.tryParse(monthsController.text) ?? 1;
+                        if (months > 0) {
+                          monthlyController.text = (total / months)
+                              .toStringAsFixed(2);
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Checkbox(
+                        value: calculateByDuration,
+                        onChanged: (val) {
+                          setState(() {
+                            calculateByDuration = val ?? false;
+                            if (calculateByDuration) {
+                              monthlyController.clear();
+                            } else {
+                              monthsController.clear();
+                            }
+                          });
+                        },
+                      ),
+                      Text(
+                        'Calculer par durée (mois)',
+                        style: GoogleFonts.poppins(fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  if (calculateByDuration)
+                    TextField(
+                      controller: monthsController,
+                      decoration: const InputDecoration(
+                        labelText: 'Nombre de mois',
+                      ),
+                      keyboardType: TextInputType.number,
+                      onChanged: (val) {
+                        final total =
+                            double.tryParse(amountController.text) ?? 0;
+                        final months = int.tryParse(val) ?? 0;
+                        if (months > 0) {
+                          monthlyController.text = (total / months)
+                              .toStringAsFixed(2);
+                        }
+                      },
+                    )
+                  else
+                    TextField(
+                      controller: monthlyController,
+                      decoration: const InputDecoration(
+                        labelText: 'Retenue Mensuelle (DA)',
+                      ),
+                      keyboardType: TextInputType.number,
+                    ),
+                  TextField(
+                    controller: reasonController,
+                    decoration: const InputDecoration(labelText: 'Motif'),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuler'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final total = double.tryParse(amountController.text);
+                  final monthly = double.tryParse(monthlyController.text);
+
+                  if (total != null && monthly != null) {
+                    await DatabaseHelper.instance.addLoan({
+                      'employeeId': _employee.id,
+                      'totalAmount': total,
+                      'monthlyAmount': monthly,
+                      'startDate': DateTime.now().toIso8601String(),
+                      'isActive': 1,
+                      'reason': reasonController.text,
+                    });
+                    _refreshData();
+                    if (mounted) Navigator.pop(context);
+                  }
+                },
+                child: const Text('Ajouter'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
   Future<void> _editLoan(Loan loan) async {
     final amountController = TextEditingController(
       text: loan.totalAmount.toString(),
@@ -545,28 +689,65 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
           'Modifier le Prêt',
           style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountController,
-              decoration: const InputDecoration(
-                labelText: 'Montant Total (DA)',
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: amountController,
+                decoration: const InputDecoration(
+                  labelText: 'Montant Total (DA)',
+                ),
+                keyboardType: TextInputType.number,
               ),
-              keyboardType: TextInputType.number,
-            ),
-            TextField(
-              controller: monthlyController,
-              decoration: const InputDecoration(
-                labelText: 'Retenue Mensuelle (DA)',
+              TextField(
+                controller: monthlyController,
+                decoration: const InputDecoration(
+                  labelText: 'Retenue Mensuelle (DA)',
+                ),
+                keyboardType: TextInputType.number,
               ),
-              keyboardType: TextInputType.number,
-            ),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(labelText: 'Motif'),
-            ),
-          ],
+              TextField(
+                controller: reasonController,
+                decoration: const InputDecoration(labelText: 'Motif'),
+              ),
+              const SizedBox(height: 20),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.calendar_today, color: Colors.orange),
+                title: const Text('Reporter une échéance'),
+                subtitle: const Text('Sauter le mois en cours'),
+                onTap: () async {
+                  // Logic to defer current month
+                  final currentMonth = DateFormat(
+                    'yyyy-MM',
+                  ).format(DateTime.now());
+                  await DatabaseHelper.instance.addLoanDeferral(
+                    loan.id!,
+                    currentMonth,
+                  );
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Échéance reportée pour $currentMonth'),
+                    ),
+                  );
+                  Navigator.pop(context);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.check_circle, color: Colors.green),
+                title: const Text('Soldé le prêt'),
+                subtitle: const Text('Marquer comme terminé'),
+                onTap: () async {
+                  final updatedLoan = loan.toMap();
+                  updatedLoan['isActive'] = 0; // Set to inactive
+                  await DatabaseHelper.instance.updateLoan(updatedLoan);
+                  _refreshData();
+                  if (mounted) Navigator.pop(context);
+                },
+              ),
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -594,6 +775,32 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         ],
       ),
     );
+  }
+
+  Future<void> _deleteLoan(Loan loan) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Confirmer'),
+        content: const Text('Supprimer ce prêt ?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Supprimer'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      await DatabaseHelper.instance.deleteLoan(loan.id!);
+      _refreshData();
+    }
   }
 
   Widget _buildProfileHeader() {
@@ -643,6 +850,21 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
             ),
           ],
         ),
+        const SizedBox(height: 16),
+        if (_employee.phone1 != null && _employee.phone1!.isNotEmpty)
+          ElevatedButton.icon(
+            onPressed: () => launchUrl(Uri.parse('tel:${_employee.phone1}')),
+            icon: const Icon(Icons.phone),
+            label: const Text('Appeler'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(30),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -830,97 +1052,6 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
     );
   }
 
-  Future<void> _addLoan() async {
-    final amountController = TextEditingController();
-    final monthlyController = TextEditingController();
-    final reasonController = TextEditingController();
-
-    await showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(
-          'Nouveau Prêt',
-          style: GoogleFonts.poppins(fontWeight: FontWeight.bold),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: amountController,
-              decoration: const InputDecoration(
-                labelText: 'Montant Total (DA)',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            TextField(
-              controller: monthlyController,
-              decoration: const InputDecoration(
-                labelText: 'Retenue Mensuelle (DA)',
-              ),
-              keyboardType: TextInputType.number,
-            ),
-            TextField(
-              controller: reasonController,
-              decoration: const InputDecoration(labelText: 'Motif'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final total = double.tryParse(amountController.text);
-              final monthly = double.tryParse(monthlyController.text);
-
-              if (total != null && monthly != null) {
-                await DatabaseHelper.instance.addLoan({
-                  'employeeId': _employee.id,
-                  'totalAmount': total,
-                  'monthlyAmount': monthly,
-                  'startDate': DateTime.now().toIso8601String(),
-                  'isActive': 1,
-                  'reason': reasonController.text,
-                });
-                _refreshData();
-                Navigator.pop(context);
-              }
-            },
-            child: const Text('Ajouter'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _deleteLoan(Loan loan) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Confirmer'),
-        content: const Text('Supprimer ce prêt ?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Supprimer'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirm == true) {
-      await DatabaseHelper.instance.deleteLoan(loan.id!);
-      _refreshData();
-    }
-  }
-
   void _calculateTermination() {
     final service = PayrollService();
     final balance = service.calculateTerminationBalance(
@@ -1007,6 +1138,8 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         return 'Jour Sup.';
       case EventType.conge:
         return 'Congé';
+      case EventType.paiementConge:
+        return 'Paiement Congé';
       case EventType.acompte:
         return 'Acompte';
       case EventType.pret:

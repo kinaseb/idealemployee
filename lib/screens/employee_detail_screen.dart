@@ -47,6 +47,16 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
   Future<void> _refreshData() async {
     setState(() => _isLoading = true);
     final db = DatabaseHelper.instance;
+
+    // Refresh Employee Data
+    final employeeData = await db.database.then(
+      (db) => db.query('Employee', where: 'id = ?', whereArgs: [_employee.id]),
+    );
+
+    if (employeeData.isNotEmpty) {
+      _employee = Employee.fromMap(employeeData.first);
+    }
+
     final eventsData = await db.getEvents(_employee.id!);
     final loansData = await db.getLoans(_employee.id!);
 

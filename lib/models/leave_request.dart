@@ -26,7 +26,21 @@ class LeaveRequest {
   });
 
   int get durationInDays {
-    return endDate.difference(startDate).inDays + 1;
+    return getWorkingDays(startDate, endDate);
+  }
+
+  static int getWorkingDays(DateTime start, DateTime end) {
+    int days = 0;
+    DateTime current = start;
+    while (current.isBefore(end) || current.isAtSameMomentAs(end)) {
+      // 6 = Saturday, 7 = Sunday
+      if (current.weekday != DateTime.saturday &&
+          current.weekday != DateTime.sunday) {
+        days++;
+      }
+      current = current.add(const Duration(days: 1));
+    }
+    return days;
   }
 
   Map<String, dynamic> toMap() {

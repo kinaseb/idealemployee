@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../models/employee.dart';
+import '../models/leave_request.dart';
 import '../database/database_helper.dart';
 
 class LeaveRequestScreen extends StatefulWidget {
@@ -28,7 +29,7 @@ class _LeaveRequestScreenState extends State<LeaveRequestScreen> {
   ];
 
   int get _durationDays {
-    return _endDate.difference(_startDate).inDays + 1;
+    return LeaveRequest.getWorkingDays(_startDate, _endDate);
   }
 
   Future<void> _submitRequest() async {

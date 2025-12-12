@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
@@ -10,6 +11,7 @@ import '../models/loan.dart';
 import '../models/payslip_data.dart';
 import '../database/database_helper.dart';
 import '../services/payroll_service.dart';
+import '../providers/employee_provider.dart';
 
 class PayslipScreen extends StatefulWidget {
   final Employee employee;
@@ -665,21 +667,8 @@ class _PayslipScreenState extends State<PayslipScreen> {
     );
 
     if (confirm == true) {
-      // 1. Update Absence -> AbsenceRegularisee
-      final updatedEvent = event.toMap();
-      updatedEvent['type'] = EventType.absenceRegularisee.index;
-      updatedEvent['comment'] = '${event.comment ?? ""} (Régularisé en Congé)';
-      await DatabaseHelper.instance.updateEvent(updatedEvent);
-
-      // 2. Add Conge Event
-      await DatabaseHelper.instance.addEvent({
-        'employeeId': event.employeeId,
-        'type': EventType.conge.index,
-        'date': event.date.toIso8601String(),
-        'value': event.value,
-        'comment':
-            'Régularisation Absence du ${DateFormat('dd/MM/yyyy').format(event.date)}',
-      });
+      final provider = Provider.of<EmployeeProvider>(context, listen: false);
+      await provider.regularizeAbsence(event);
 
       // 3. Refresh
       _loadPayslip();
@@ -788,35 +777,15 @@ class _PayslipScreenState extends State<PayslipScreen> {
                   if (daysToTake != null && daysToTake > 0) {
                     final amountToRepay = daysToTake * dailySalary;
 
-                    // 1. Update Loan
-                    final updatedLoan = loan.toMap();
-                    updatedLoan['totalAmount'] =
-                        (loan.totalAmount - amountToRepay) < 0
-                        ? 0
-                        : (loan.totalAmount - amountToRepay);
-                    if (updatedLoan['totalAmount'] == 0) {
-                      updatedLoan['isActive'] = 0; // Close loan if paid
-                    }
-                    await DatabaseHelper.instance.updateLoan(updatedLoan);
-
-                    // 2. Deduct Leave (Add Conge Event)
-                    await DatabaseHelper.instance.addEvent({
-                      'employeeId': widget.employee.id,
-                      'type': EventType.conge.index,
-                      'date': DateTime.now().toIso8601String(),
-                      'value': daysToTake,
-                      'comment':
-                          'Remboursement Prêt (${amountToRepay.toStringAsFixed(2)} DA)',
-                    });
-
-                    // 3. Add History Event (RemboursementParConge)
-                    await DatabaseHelper.instance.addEvent({
-                      'employeeId': widget.employee.id,
-                      'type': EventType.remboursementParConge.index,
-                      'date': DateTime.now().toIso8601String(),
-                      'value': amountToRepay, // Value in Money
-                      'comment': 'Remboursement via $daysToTake jours de congé',
-                    });
+                    final provider = Provider.of<EmployeeProvider>(
+                      context,
+                      listen: false,
+                    );
+                    await provider.payLoanWithLeave(
+                      loan,
+                      amountToRepay,
+                      daysToTake,
+                    );
 
                     _loadPayslip();
                     if (mounted) {

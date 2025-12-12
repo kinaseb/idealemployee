@@ -281,11 +281,6 @@ class _LeaveBalanceDialogState extends State<LeaveBalanceDialog> {
             onPressed: _saveChanges,
             child: const Text('Enregistrer'),
           ),
-        if (_isEditing)
-          ElevatedButton(
-            onPressed: _saveChanges,
-            child: const Text('Enregistrer'),
-          ),
         if (!_isEditing)
           ElevatedButton.icon(
             onPressed: _showCashOutDialog,

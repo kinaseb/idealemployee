@@ -109,12 +109,18 @@ class _PayslipScreenState extends State<PayslipScreen> {
               )
             : const BackButton(),
         actions: [
-          if (!_isPdfMode)
+          if (!_isPdfMode) ...[
+            IconButton(
+              icon: const Icon(Icons.event_busy),
+              tooltip: 'Gérer les Absences',
+              onPressed: _showAbsenceManagementDialog,
+            ),
             IconButton(
               icon: const Icon(Icons.monetization_on),
               tooltip: 'Gérer les Prêts',
               onPressed: _showLoanManagementDialog,
             ),
+          ],
         ],
       ),
       body: Column(
@@ -323,6 +329,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             style: TextStyle(
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
               fontSize: isBold ? 18 : 14,
+              color: Colors.black87,
             ),
           ),
           Text(
@@ -330,7 +337,7 @@ class _PayslipScreenState extends State<PayslipScreen> {
             style: TextStyle(
               fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
               fontSize: isBold ? 18 : 14,
-              color: isDeduction ? Colors.red : Colors.black,
+              color: isDeduction ? Colors.red : Colors.black87,
             ),
           ),
         ],
@@ -501,37 +508,66 @@ class _PayslipScreenState extends State<PayslipScreen> {
                             "${_selectedDate.year}-${_selectedDate.month.toString().padLeft(2, '0')}";
                         final isDeferred = snapshot.data!.contains(monthStr);
 
-                        return ListTile(
-                          title: Text('${loan.totalAmount} DA'),
-                          subtitle: Text(
-                            'Mensualité: ${loan.monthlyAmount} DA\nMotif: ${loan.reason ?? "N/A"}',
-                          ),
-                          trailing: ElevatedButton(
-                            onPressed: () async {
-                              if (isDeferred) {
-                                await DatabaseHelper.instance
-                                    .removeLoanDeferral(loan.id!, monthStr);
-                              } else {
-                                await DatabaseHelper.instance.addLoanDeferral(
-                                  loan.id!,
-                                  monthStr,
-                                );
-                              }
-                              if (mounted) {
-                                Navigator.pop(context); // Close dialog
-                                _loadPayslip(); // Refresh payslip
-                              }
-                            },
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isDeferred
-                                  ? Colors.grey
-                                  : Colors.orange,
-                              foregroundColor: Colors.white,
-                            ),
-                            child: Text(
-                              isDeferred ? 'Annuler Report' : 'Reporter',
-                              style: const TextStyle(fontSize: 12),
-                            ),
+                        return Card(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          child: Column(
+                            children: [
+                              ListTile(
+                                title: Text('${loan.totalAmount} DA'),
+                                subtitle: Text(
+                                  'Mensualité: ${loan.monthlyAmount} DA\nMotif: ${loan.reason ?? "N/A"}',
+                                ),
+                              ),
+                              ButtonBar(
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: () async {
+                                      if (isDeferred) {
+                                        await DatabaseHelper.instance
+                                            .removeLoanDeferral(
+                                              loan.id!,
+                                              monthStr,
+                                            );
+                                      } else {
+                                        await DatabaseHelper.instance
+                                            .addLoanDeferral(
+                                              loan.id!,
+                                              monthStr,
+                                            );
+                                      }
+                                      if (mounted) {
+                                        Navigator.pop(context); // Close dialog
+                                        _loadPayslip(); // Refresh payslip
+                                      }
+                                    },
+                                    icon: Icon(
+                                      isDeferred
+                                          ? Icons.restore
+                                          : Icons.pause_circle,
+                                      color: isDeferred
+                                          ? Colors.green
+                                          : Colors.orange,
+                                    ),
+                                    label: Text(
+                                      isDeferred
+                                          ? 'Annuler Report'
+                                          : 'Reporter',
+                                    ),
+                                  ),
+                                  TextButton.icon(
+                                    onPressed: () {
+                                      Navigator.pop(context);
+                                      _repayLoanWithLeave(loan);
+                                    },
+                                    icon: const Icon(
+                                      Icons.swap_horiz,
+                                      color: Colors.teal,
+                                    ),
+                                    label: const Text('Payer via Congés'),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
                         );
                       },
@@ -545,6 +581,259 @@ class _PayslipScreenState extends State<PayslipScreen> {
             child: const Text('Fermer'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showAbsenceManagementDialog() async {
+    // Fetch absences for the selected month
+    final eventsData = await DatabaseHelper.instance.getEvents(
+      widget.employee.id!,
+    );
+    final absences = eventsData
+        .map((e) => Event.fromMap(e))
+        .where(
+          (e) =>
+              e.type == EventType.absence &&
+              e.date.year == _selectedDate.year &&
+              e.date.month == _selectedDate.month,
+        )
+        .toList();
+
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Gestion des Absences du Mois'),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: absences.isEmpty
+              ? const Text('Aucune absence ce mois-ci.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: absences.length,
+                  itemBuilder: (context, index) {
+                    final absence = absences[index];
+                    return ListTile(
+                      leading: const Icon(Icons.cancel, color: Colors.red),
+                      title: Text(
+                        'Absence du ${DateFormat('dd/MM/yyyy').format(absence.date)}',
+                      ),
+                      subtitle: Text('${absence.value} jour(s)'),
+                      trailing: IconButton(
+                        icon: const Icon(Icons.transform, color: Colors.blue),
+                        tooltip: 'Convertir en Congé',
+                        onPressed: () async {
+                          Navigator.pop(context);
+                          await _convertAbsenceToLeave(absence);
+                        },
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Fermer'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _convertAbsenceToLeave(Event event) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Régulariser l\'absence'),
+        content: Text(
+          'Voulez-vous convertir cette absence du ${DateFormat('dd/MM/yyyy').format(event.date)} en jour de congé ?\n\nCela déduira ${event.value} jour(s) du solde de congé au lieu du salaire.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Convertir'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      // 1. Update Absence -> AbsenceRegularisee
+      final updatedEvent = event.toMap();
+      updatedEvent['type'] = EventType.absenceRegularisee.index;
+      updatedEvent['comment'] = '${event.comment ?? ""} (Régularisé en Congé)';
+      await DatabaseHelper.instance.updateEvent(updatedEvent);
+
+      // 2. Add Conge Event
+      await DatabaseHelper.instance.addEvent({
+        'employeeId': event.employeeId,
+        'type': EventType.conge.index,
+        'date': event.date.toIso8601String(),
+        'value': event.value,
+        'comment':
+            'Régularisation Absence du ${DateFormat('dd/MM/yyyy').format(event.date)}',
+      });
+
+      // 3. Refresh
+      _loadPayslip();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Absence convertie en congé avec succès.'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _repayLoanWithLeave(Loan loan) async {
+    final daysController = TextEditingController();
+    final double dailySalary = widget.employee.baseSalary / 22;
+
+    // Need to fetch current leave balance first
+    final eventsData = await DatabaseHelper.instance.getEvents(
+      widget.employee.id!,
+    );
+    final events = eventsData.map((e) => Event.fromMap(e)).toList();
+    final payrollService = PayrollService();
+    final leaveBalance = payrollService.calculateLeaveBalance(
+      widget.employee,
+      events,
+    );
+
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          double amount = 0;
+          final days = double.tryParse(daysController.text) ?? 0;
+          if (days > 0) amount = days * dailySalary;
+
+          return AlertDialog(
+            title: const Text('Rembourser via Congés'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Solde actuel: ${leaveBalance.toStringAsFixed(1)} jours',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  Text(
+                    'Taux Journalier: ${dailySalary.toStringAsFixed(2)} DA',
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: daysController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de jours à utiliser',
+                      suffixText: 'jours',
+                    ),
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (val) => setState(() {}),
+                  ),
+                  const SizedBox(height: 20),
+                  if (days > 0)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Montant du Remboursement:',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '${amount.toStringAsFixed(2)} DA',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.teal,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'Nouveau solde prêt: ${(loan.totalAmount - amount).toStringAsFixed(2)} DA',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuler'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final daysToTake = double.tryParse(daysController.text);
+                  if (daysToTake != null && daysToTake > 0) {
+                    final amountToRepay = daysToTake * dailySalary;
+
+                    // 1. Update Loan
+                    final updatedLoan = loan.toMap();
+                    updatedLoan['totalAmount'] =
+                        (loan.totalAmount - amountToRepay) < 0
+                        ? 0
+                        : (loan.totalAmount - amountToRepay);
+                    if (updatedLoan['totalAmount'] == 0) {
+                      updatedLoan['isActive'] = 0; // Close loan if paid
+                    }
+                    await DatabaseHelper.instance.updateLoan(updatedLoan);
+
+                    // 2. Deduct Leave (Add Conge Event)
+                    await DatabaseHelper.instance.addEvent({
+                      'employeeId': widget.employee.id,
+                      'type': EventType.conge.index,
+                      'date': DateTime.now().toIso8601String(),
+                      'value': daysToTake,
+                      'comment':
+                          'Remboursement Prêt (${amountToRepay.toStringAsFixed(2)} DA)',
+                    });
+
+                    // 3. Add History Event (RemboursementParConge)
+                    await DatabaseHelper.instance.addEvent({
+                      'employeeId': widget.employee.id,
+                      'type': EventType.remboursementParConge.index,
+                      'date': DateTime.now().toIso8601String(),
+                      'value': amountToRepay, // Value in Money
+                      'comment': 'Remboursement via $daysToTake jours de congé',
+                    });
+
+                    _loadPayslip();
+                    if (mounted) {
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Remboursement effectué avec succès.'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Valider'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

@@ -230,10 +230,69 @@ class _HistoryScreenState extends State<HistoryScreen>
         subtitle: Text(
           '${DateFormat('dd/MM/yyyy').format(event.date)}\n${event.comment ?? ""}',
         ),
-        trailing: Text('${event.value}'),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('${event.value}'),
+            if (event.type == EventType.absence)
+              IconButton(
+                icon: const Icon(Icons.transform, color: Colors.blue),
+                tooltip: 'Convertir en Congé',
+                onPressed: () => _convertAbsenceToLeave(event),
+              ),
+          ],
+        ),
         isThreeLine: true,
       ),
     );
+  }
+
+  Future<void> _convertAbsenceToLeave(Event event) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Régulariser l\'absence'),
+        content: Text(
+          'Voulez-vous convertir cette absence du ${DateFormat('dd/MM/yyyy').format(event.date)} en jour de congé ?\n\nCela déduira ${event.value} jour(s) du solde de congé au lieu du salaire.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Annuler'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Convertir'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      // 1. Update Absence -> AbsenceRegularisee
+      final updatedEvent = event.toMap();
+      updatedEvent['type'] = EventType.absenceRegularisee.index;
+      updatedEvent['comment'] = '${event.comment ?? ""} (Régularisé en Congé)';
+      await DatabaseHelper.instance.updateEvent(updatedEvent);
+
+      // 2. Add Conge Event
+      await DatabaseHelper.instance.addEvent({
+        'employeeId': event.employeeId,
+        'type': EventType.conge.index,
+        'date': event.date.toIso8601String(),
+        'value': event.value,
+        'comment':
+            'Régularisation Absence du ${DateFormat('dd/MM/yyyy').format(event.date)}',
+      });
+
+      // 3. Refresh
+      _fetchHistory();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Absence convertie en congé avec succès.'),
+        ),
+      );
+    }
   }
 
   IconData _getIconForEvent(EventType type) {

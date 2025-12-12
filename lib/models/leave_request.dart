@@ -7,6 +7,9 @@ class LeaveRequest {
   final String status; // 'Pending', 'Approved', 'Rejected'
   final bool isPaid;
   final String? comment;
+  final String requestType;
+  final int? linkedEntityId;
+  final double valueAmount;
 
   LeaveRequest({
     this.id,
@@ -17,6 +20,9 @@ class LeaveRequest {
     this.status = 'Pending',
     this.isPaid = true,
     this.comment,
+    this.requestType = 'Standard',
+    this.linkedEntityId,
+    this.valueAmount = 0.0,
   });
 
   int get durationInDays {
@@ -33,6 +39,9 @@ class LeaveRequest {
       'status': status,
       'isPaid': isPaid ? 1 : 0,
       'comment': comment,
+      'requestType': requestType,
+      'linkedEntityId': linkedEntityId,
+      'valueAmount': valueAmount,
     };
   }
 
@@ -46,6 +55,9 @@ class LeaveRequest {
       status: map['status'],
       isPaid: map['isPaid'] == 1,
       comment: map['comment'],
+      requestType: map['requestType'] ?? 'Standard',
+      linkedEntityId: map['linkedEntityId'],
+      valueAmount: map['valueAmount'] ?? 0.0,
     );
   }
 }

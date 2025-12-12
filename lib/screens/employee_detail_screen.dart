@@ -753,6 +753,16 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
                   if (mounted) Navigator.pop(context);
                 },
               ),
+              const Divider(),
+              ListTile(
+                leading: const Icon(Icons.swap_horiz, color: Colors.teal),
+                title: const Text('Rembourser via Congés'),
+                subtitle: const Text('Utiliser le solde pour réduire la dette'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _repayLoanWithLeave(loan);
+                },
+              ),
             ],
           ),
         ),
@@ -780,6 +790,138 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
             child: const Text('Enregistrer'),
           ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _repayLoanWithLeave(Loan loan) async {
+    final daysController = TextEditingController();
+    final double dailySalary = _employee.baseSalary / 22;
+
+    await showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) {
+          double amount = 0;
+          final days = double.tryParse(daysController.text) ?? 0;
+          if (days > 0) amount = days * dailySalary;
+
+          return AlertDialog(
+            title: const Text('Rembourser via Congés'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Solde actuel: ${_leaveBalance.toStringAsFixed(1)} jours',
+                    style: const TextStyle(color: Colors.grey),
+                  ),
+                  Text(
+                    'Taux Journalier: ${dailySalary.toStringAsFixed(2)} DA',
+                    style: const TextStyle(color: Colors.grey, fontSize: 12),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: daysController,
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de jours à utiliser',
+                      suffixText: 'jours',
+                    ),
+                    keyboardType: TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    onChanged: (val) => setState(() {}),
+                  ),
+                  const SizedBox(height: 20),
+                  if (days > 0)
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: Colors.teal.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Column(
+                        children: [
+                          const Text(
+                            'Montant du Remboursement:',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          Text(
+                            '${amount.toStringAsFixed(2)} DA',
+                            style: const TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.teal,
+                            ),
+                          ),
+                          const SizedBox(height: 5),
+                          Text(
+                            'Nouveau solde prêt: ${(loan.totalAmount - amount).toStringAsFixed(2)} DA',
+                            style: const TextStyle(fontSize: 12),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Annuler'),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  final daysToTake = double.tryParse(daysController.text);
+                  if (daysToTake != null && daysToTake > 0) {
+                    final amountToRepay = daysToTake * dailySalary;
+
+                    // 1. Update Loan
+                    final updatedLoan = loan.toMap();
+                    updatedLoan['totalAmount'] =
+                        (loan.totalAmount - amountToRepay) < 0
+                        ? 0
+                        : (loan.totalAmount - amountToRepay);
+                    if (updatedLoan['totalAmount'] == 0) {
+                      updatedLoan['isActive'] = 0; // Close loan if paid
+                    }
+                    await DatabaseHelper.instance.updateLoan(updatedLoan);
+
+                    // 2. Deduct Leave (Add Conge Event)
+                    await DatabaseHelper.instance.addEvent({
+                      'employeeId': _employee.id,
+                      'type': EventType.conge.index,
+                      'date': DateTime.now().toIso8601String(),
+                      'value': daysToTake,
+                      'comment':
+                          'Remboursement Prêt (${amountToRepay.toStringAsFixed(2)} DA)',
+                    });
+
+                    // 3. Add History Event (RemboursementParConge)
+                    await DatabaseHelper.instance.addEvent({
+                      'employeeId': _employee.id,
+                      'type': EventType.remboursementParConge.index,
+                      'date': DateTime.now().toIso8601String(),
+                      'value': amountToRepay, // Value in Money
+                      'comment': 'Remboursement via $daysToTake jours de congé',
+                    });
+
+                    _refreshData();
+                    if (mounted) {
+                      Navigator.pop(context);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Remboursement effectué avec succès.'),
+                        ),
+                      );
+                    }
+                  }
+                },
+                child: const Text('Valider'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -1111,6 +1253,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         return Colors.green;
       case EventType.conge:
         return Colors.blue;
+      case EventType.absenceRegularisee:
+        return Colors.purple;
+      case EventType.remboursementParConge:
+        return Colors.teal;
       default:
         return Colors.grey;
     }
@@ -1128,6 +1274,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         return Icons.calendar_today;
       case EventType.conge:
         return Icons.beach_access;
+      case EventType.absenceRegularisee:
+        return Icons.check_circle_outline;
+      case EventType.remboursementParConge:
+        return Icons.swap_horiz;
       default:
         return Icons.info;
     }
@@ -1145,6 +1295,10 @@ class _EmployeeDetailScreenState extends State<EmployeeDetailScreen>
         return 'Jour Sup.';
       case EventType.conge:
         return 'Congé';
+      case EventType.absenceRegularisee:
+        return 'Absence Régul.';
+      case EventType.remboursementParConge:
+        return 'Remb. par Congé';
       case EventType.paiementConge:
         return 'Paiement Congé';
       case EventType.acompte:

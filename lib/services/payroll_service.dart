@@ -101,6 +101,10 @@ class PayrollService {
           case EventType.paiementConge:
             salary += event.value;
             break;
+          case EventType.absenceRegularisee:
+            break;
+          case EventType.remboursementParConge:
+            break;
         }
       }
     }
@@ -225,6 +229,10 @@ class PayrollService {
             PayslipLine(label: 'Encaissement Congés', amount: totalValue),
           );
           currentSalary += totalValue;
+          break;
+        case EventType.absenceRegularisee:
+          break;
+        case EventType.remboursementParConge:
           break;
         default:
           break;

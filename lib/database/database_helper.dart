@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 6,
+      version: 7,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -59,6 +59,17 @@ class DatabaseHelper {
         // Column might already exist
         print('Error adding column manualLeaveTaken: $e');
       }
+    }
+    if (oldVersion < 7) {
+      await db.execute(
+        'ALTER TABLE LeaveRequests ADD COLUMN requestType TEXT DEFAULT \'Standard\'',
+      );
+      await db.execute(
+        'ALTER TABLE LeaveRequests ADD COLUMN linkedEntityId INTEGER',
+      );
+      await db.execute(
+        'ALTER TABLE LeaveRequests ADD COLUMN valueAmount REAL DEFAULT 0.0',
+      );
     }
   }
 
@@ -131,7 +142,11 @@ CREATE TABLE LeaveRequests (
   type $textType,
   status $textType,
   isPaid $boolType,
+  isPaid $boolType,
   comment $textNullable,
+  requestType $textNullable,
+  linkedEntityId $integerType,
+  valueAmount $realType,
   FOREIGN KEY (employeeId) REFERENCES Employee (id) ON DELETE CASCADE
   )
 ''');

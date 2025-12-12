@@ -10,6 +10,8 @@ enum EventType {
   pont,
   modificationSolde,
   paiementConge,
+  absenceRegularisee,
+  remboursementParConge,
 }
 
 class Event {

@@ -5,6 +5,7 @@ import '../database/database_helper.dart';
 import '../models/event.dart';
 import '../models/employee.dart';
 import 'event_form_screen.dart';
+import '../widgets/history_grid.dart';
 
 class GlobalHistoryScreen extends StatefulWidget {
   const GlobalHistoryScreen({super.key});
@@ -18,6 +19,7 @@ class _GlobalHistoryScreenState extends State<GlobalHistoryScreen> {
   Map<int, Employee> _employees = {};
   bool _isLoading = true;
   EventType? _filterType;
+  bool _isGridView = false;
 
   @override
   void initState() {
@@ -72,6 +74,11 @@ class _GlobalHistoryScreenState extends State<GlobalHistoryScreen> {
               ),
             ],
           ),
+          IconButton(
+            icon: Icon(_isGridView ? Icons.list : Icons.grid_view),
+            onPressed: () => setState(() => _isGridView = !_isGridView),
+            tooltip: _isGridView ? 'Vue Liste' : 'Vue Grille',
+          ),
         ],
       ),
       body: _isLoading
@@ -83,6 +90,8 @@ class _GlobalHistoryScreenState extends State<GlobalHistoryScreen> {
                 style: GoogleFonts.poppins(color: Colors.grey),
               ),
             )
+          : _isGridView
+          ? HistoryGrid(events: filteredEvents, employees: _employees)
           : ListView.builder(
               padding: const EdgeInsets.all(16),
               itemCount: filteredEvents.length,

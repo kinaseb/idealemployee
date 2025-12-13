@@ -11,7 +11,7 @@ class DatabaseHelper {
   Future<Database> get database async {
     if (_database != null) return _database!;
     _database = await _initDB(
-      'payroll_v4.db',
+      'payroll_v7.db',
     ); // Changed name to force new DB for dev
     return _database!;
   }
@@ -22,7 +22,7 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 7,
+      version: 9,
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
     );
@@ -70,6 +70,22 @@ class DatabaseHelper {
       await db.execute(
         'ALTER TABLE LeaveRequests ADD COLUMN valueAmount REAL DEFAULT 0.0',
       );
+    }
+    if (oldVersion < 8) {
+      await db.execute('ALTER TABLE Events ADD COLUMN createdAt TEXT');
+    }
+    if (oldVersion < 9) {
+      const idType = 'INTEGER PRIMARY KEY AUTOINCREMENT';
+      const textType = 'TEXT NOT NULL';
+      const boolType = 'INTEGER NOT NULL';
+      await db.execute('''
+        CREATE TABLE Users (
+          id $idType,
+          username $textType UNIQUE,
+          passwordHash $textType,
+          isBiometricEnabled $boolType DEFAULT 0
+        )
+      ''');
     }
   }
 
@@ -142,7 +158,6 @@ CREATE TABLE LeaveRequests (
   type $textType,
   status $textType,
   isPaid $boolType,
-  isPaid $boolType,
   comment $textNullable,
   requestType $textNullable,
   linkedEntityId $integerType,
@@ -170,6 +185,15 @@ CREATE TABLE LoanDeferrals (
   loanId $integerType,
   deferredMonth $textType,
   FOREIGN KEY (loanId) REFERENCES Loans (id) ON DELETE CASCADE
+)
+''');
+
+    await db.execute('''
+CREATE TABLE Users (
+  id $idType,
+  username $textType UNIQUE,
+  passwordHash $textType,
+  isBiometricEnabled $boolType DEFAULT 0
 )
 ''');
   }
@@ -299,7 +323,11 @@ CREATE TABLE LoanDeferrals (
   // Event Methods
   Future<int> addEvent(Map<String, dynamic> row) async {
     final db = await instance.database;
-    return await db.insert('Events', row);
+    final rowWithDate = Map<String, dynamic>.from(row);
+    if (!rowWithDate.containsKey('createdAt')) {
+      rowWithDate['createdAt'] = DateTime.now().toIso8601String();
+    }
+    return await db.insert('Events', rowWithDate);
   }
 
   Future<int> updateEvent(Map<String, dynamic> row) async {
@@ -315,6 +343,50 @@ CREATE TABLE LoanDeferrals (
   Future<int> deleteEvent(int id) async {
     final db = await instance.database;
     return await db.delete('Events', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // User Methods
+  Future<int> createUser(Map<String, dynamic> row) async {
+    final db = await instance.database;
+    return await db.insert('Users', row);
+  }
+
+  Future<Map<String, dynamic>?> getUser(String username) async {
+    final db = await instance.database;
+    final maps = await db.query(
+      'Users',
+      where: 'username = ?',
+      whereArgs: [username],
+    );
+
+    if (maps.isNotEmpty) {
+      return maps.first;
+    } else {
+      return null;
+    }
+  }
+
+  Future<int> updateUser(Map<String, dynamic> row) async {
+    final db = await instance.database;
+    return await db.update(
+      'Users',
+      row,
+      where: 'id = ?',
+      whereArgs: [row['id']],
+    );
+  }
+
+  Future<bool> hasUsers() async {
+    final db = await instance.database;
+    final count = Sqflite.firstIntValue(
+      await db.rawQuery('SELECT COUNT(*) FROM Users'),
+    );
+    return count != null && count > 0;
+  }
+
+  Future<List<Map<String, dynamic>>> getAllUsersDebug() async {
+    final db = await instance.database;
+    return await db.query('Users');
   }
 
   Future<void> close() async {

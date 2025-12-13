@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'providers/employee_provider.dart';
-import 'screens/main_screen.dart';
+import 'screens/auth/auth_wrapper.dart';
 
 import 'package:intl/date_symbol_data_local.dart';
 
@@ -74,7 +74,7 @@ class MyApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const MainScreen(),
+        home: const AuthWrapper(),
       ),
     );
   }

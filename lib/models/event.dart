@@ -21,6 +21,7 @@ class Event {
   final DateTime date;
   final double value; // Can be amount, hours, or days depending on type
   final String? comment;
+  final DateTime? createdAt;
 
   Event({
     this.id,
@@ -29,6 +30,7 @@ class Event {
     required this.date,
     required this.value,
     this.comment,
+    this.createdAt,
   });
 
   Map<String, dynamic> toMap() {
@@ -39,6 +41,7 @@ class Event {
       'date': date.toIso8601String(),
       'value': value,
       'comment': comment,
+      'createdAt': createdAt?.toIso8601String(),
     };
   }
 
@@ -50,6 +53,9 @@ class Event {
       date: DateTime.parse(map['date']),
       value: map['value'],
       comment: map['comment'],
+      createdAt: map['createdAt'] != null
+          ? DateTime.parse(map['createdAt'])
+          : null,
     );
   }
 }

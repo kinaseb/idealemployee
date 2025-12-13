@@ -11,8 +11,13 @@ import 'article_form_page.dart';
 
 class ArticlesPage extends StatefulWidget {
   final Client client;
+  final bool isEmbedded;
 
-  const ArticlesPage({super.key, required this.client});
+  const ArticlesPage({
+    super.key,
+    required this.client,
+    this.isEmbedded = false,
+  });
 
   @override
   State<ArticlesPage> createState() => _ArticlesPageState();
@@ -49,13 +54,14 @@ class _ArticlesPageState extends State<ArticlesPage> {
 
   void _refreshArticles() {
     setState(() {
-      _articlesFuture =
-          DatabaseHelper().getArticlesByClient(widget.client.id!).then((data) {
-        final articles = data.map((e) => Article.fromMap(e)).toList();
-        _allArticles = articles;
-        _filterArticles();
-        return articles;
-      });
+      _articlesFuture = DatabaseHelper()
+          .getArticlesByClient(widget.client.id!)
+          .then((data) {
+            final articles = data.map((e) => Article.fromMap(e)).toList();
+            _allArticles = articles;
+            _filterArticles();
+            return articles;
+          });
     });
   }
 
@@ -77,28 +83,30 @@ class _ArticlesPageState extends State<ArticlesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${widget.client.name} Articles'),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(60),
-          child: Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: TextField(
-              controller: _searchController,
-              decoration: InputDecoration(
-                hintText: 'Search articles...',
-                prefixIcon: const Icon(Icons.search),
-                filled: true,
-                fillColor: Colors.white,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(30),
-                  borderSide: BorderSide.none,
+      appBar: widget.isEmbedded
+          ? null
+          : AppBar(
+              title: Text('${widget.client.name} Articles'),
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(60),
+                child: Padding(
+                  padding: const EdgeInsets.all(8.0),
+                  child: TextField(
+                    controller: _searchController,
+                    decoration: InputDecoration(
+                      hintText: 'Search articles...',
+                      prefixIcon: const Icon(Icons.search),
+                      filled: true,
+                      fillColor: Colors.white,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(30),
+                        borderSide: BorderSide.none,
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          ),
-        ),
-      ),
       body: FutureBuilder<List<Article>>(
         future: _articlesFuture,
         builder: (context, snapshot) {
@@ -123,15 +131,19 @@ class _ArticlesPageState extends State<ArticlesPage> {
                     imagePath: article.photo,
                     fallbackText: article.type,
                   ),
-                  title: Text(article.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(
+                    article.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                          '${article.type.toUpperCase()} - ${article.machine}'),
+                        '${article.type.toUpperCase()} - ${article.machine}',
+                      ),
                       Text(
-                          'Size: ${article.width}mm | Colors: ${article.colorCount}'),
+                        'Size: ${article.width}mm | Colors: ${article.colorCount}',
+                      ),
                     ],
                   ),
                   isThreeLine: true,
@@ -155,14 +167,17 @@ class _ArticlesPageState extends State<ArticlesPage> {
                         builder: (context) => AlertDialog(
                           title: const Text('Delete Article'),
                           content: const Text(
-                              'Are you sure you want to delete this article?'),
+                            'Are you sure you want to delete this article?',
+                          ),
                           actions: [
                             TextButton(
-                                onPressed: () => Navigator.pop(context, false),
-                                child: const Text('Cancel')),
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('Cancel'),
+                            ),
                             TextButton(
-                                onPressed: () => Navigator.pop(context, true),
-                                child: const Text('Delete')),
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('Delete'),
+                            ),
                           ],
                         ),
                       );
@@ -180,8 +195,9 @@ class _ArticlesPageState extends State<ArticlesPage> {
                         if (mounted) {
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content:
-                                  Text('✓ Article déplacé vers la corbeille'),
+                              content: Text(
+                                '✓ Article déplacé vers la corbeille',
+                              ),
                               backgroundColor: Colors.green,
                             ),
                           );

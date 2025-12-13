@@ -65,18 +65,23 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
     final a = widget.article;
     _nameController = TextEditingController(text: a?.name ?? '');
     _typeAutreController = TextEditingController(text: a?.typeAutre ?? '');
-    _costPriceController =
-        TextEditingController(text: a?.costPrice.toString() ?? '');
+    _costPriceController = TextEditingController(
+      text: a?.costPrice.toString() ?? '',
+    );
     // _repeatController removed in favor of dropdown logic
-    _poseCountController =
-        TextEditingController(text: a?.poseCount.toString() ?? '');
+    _poseCountController = TextEditingController(
+      text: a?.poseCount.toString() ?? '',
+    );
     _widthController = TextEditingController(text: a?.width.toString() ?? '');
-    _colorCountController =
-        TextEditingController(text: a?.colorCount.toString() ?? '');
-    _sleeveCaseController =
-        TextEditingController(text: a?.sleeveCase.toString() ?? '');
-    _labelsPerReelController =
-        TextEditingController(text: a?.labelsPerReel.toString() ?? '');
+    _colorCountController = TextEditingController(
+      text: a?.colorCount.toString() ?? '',
+    );
+    _sleeveCaseController = TextEditingController(
+      text: a?.sleeveCase.toString() ?? '',
+    );
+    _labelsPerReelController = TextEditingController(
+      text: a?.labelsPerReel.toString() ?? '',
+    );
     _coreController = TextEditingController(text: a?.core ?? '');
 
     if (a != null) {
@@ -104,10 +109,13 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
   }
 
   Future<void> _loadRepeatsForMachineId(int machineId) async {
-    final machine = _machines.firstWhere((m) => m.id == machineId,
-        orElse: () => _machines.first);
-    final repeats =
-        await DatabaseHelper().getRepeatsForMachine(machine.reference);
+    final machine = _machines.firstWhere(
+      (m) => m.id == machineId,
+      orElse: () => _machines.first,
+    );
+    final repeats = await DatabaseHelper().getRepeatsForMachine(
+      machine.reference,
+    );
     setState(() {
       _availableRepeats = repeats;
       if (_selectedRepeat != null &&
@@ -182,8 +190,10 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
         // Upload image if it's a local file
         if (_photoPath != null && !_photoPath!.startsWith('http')) {
           final file = File(_photoPath!);
-          final uploadedUrl =
-              await SupabaseService().uploadImage(file, 'articles');
+          final uploadedUrl = await SupabaseService().uploadImage(
+            file,
+            'articles',
+          );
           if (uploadedUrl != null) {
             photoUrl = uploadedUrl;
           }
@@ -195,8 +205,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
           name: _nameController.text,
           photo: photoUrl,
           type: _selectedType,
-          typeAutre:
-              _selectedType == 'autre' ? _typeAutreController.text : null,
+          typeAutre: _selectedType == 'autre'
+              ? _typeAutreController.text
+              : null,
           supportId: _selectedSupportId,
           costPrice: double.tryParse(_costPriceController.text) ?? 0.0,
           repeat: _selectedRepeat ?? 0.0,
@@ -216,9 +227,42 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
 
         if (widget.article == null) {
           articleData.remove('id');
-          await SupabaseService().insertArticle(articleData);
+          // Save to Local DB
+          try {
+            final localId = await DatabaseHelper().insertArticle(
+              article.toMap(),
+            );
+            print('✅ Article saved locally with ID: $localId');
+          } catch (e) {
+            print('❌ Local save failed: $e');
+            if (mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Erreur sauvegarde locale: $e'),
+                  backgroundColor: Colors.red,
+                ),
+              );
+            }
+            return;
+          }
+
+          // Save to Supabase (Async/Background if needed, or await)
+          try {
+            await SupabaseService().insertArticle(articleData);
+          } catch (e) {
+            print('Supabase sync failed: $e');
+            // Queue for sync later?
+          }
         } else {
-          await SupabaseService().updateArticle(article.id!, articleData);
+          // Update Local DB
+          await DatabaseHelper().updateArticle(article.toMap());
+
+          // Update Supabase
+          try {
+            await SupabaseService().updateArticle(article.id!, articleData);
+          } catch (e) {
+            print('Supabase sync failed: $e');
+          }
         }
 
         if (mounted) {
@@ -226,8 +270,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
           Navigator.pop(context); // Close form
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-                content: Text('Article saved successfully'),
-                backgroundColor: Colors.green),
+              content: Text('Article saved successfully'),
+              backgroundColor: Colors.green,
+            ),
           );
         }
       } catch (e) {
@@ -260,12 +305,13 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                     showDialog(
                       context: context,
                       builder: (context) => ImageZoomDialog(
-                          imagePath: !_photoPath!.startsWith('http')
-                              ? _photoPath
-                              : null,
-                          imageUrl: _photoPath!.startsWith('http')
-                              ? _photoPath
-                              : null),
+                        imagePath: !_photoPath!.startsWith('http')
+                            ? _photoPath
+                            : null,
+                        imageUrl: _photoPath!.startsWith('http')
+                            ? _photoPath
+                            : null,
+                      ),
                     );
                   } else {
                     showModalBottomSheet(
@@ -345,10 +391,12 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
               initialValue: _selectedType,
               decoration: const InputDecoration(labelText: 'Type'),
               items: ['etiquette', 'sleeve', 'autre']
-                  .map((t) => DropdownMenuItem(
-                        value: t,
-                        child: Text(t.toUpperCase()),
-                      ))
+                  .map(
+                    (t) => DropdownMenuItem(
+                      value: t,
+                      child: Text(t.toUpperCase()),
+                    ),
+                  )
                   .toList(),
               onChanged: (v) => setState(() => _selectedType = v!),
             ),
@@ -369,17 +417,23 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                 ? const LinearProgressIndicator()
                 : DropdownButtonFormField<int>(
                     initialValue: _selectedSupportId,
-                    decoration:
-                        const InputDecoration(labelText: 'Support (Material)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Support (Material)',
+                    ),
                     items: _supports
-                        .map((s) => DropdownMenuItem(
-                              value: s.id,
-                              child: Text(
-                                  '${s.name} (${s.supplier ?? "No Supplier"})'),
-                            ))
+                        .map(
+                          (s) => DropdownMenuItem(
+                            value: s.id,
+                            child: Text(
+                              '${s.name} (${s.supplier ?? "No Supplier"})',
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) => setState(() => _selectedSupportId = v),
                     validator: (v) => v == null ? 'Required' : null,
+                    isExpanded: true,
                   ),
             const SizedBox(height: 12),
 
@@ -390,10 +444,15 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                     initialValue: _selectedMachineId,
                     decoration: const InputDecoration(labelText: 'Machine'),
                     items: _machines
-                        .map((m) => DropdownMenuItem(
-                              value: m.id,
-                              child: Text(m.displayName),
-                            ))
+                        .map(
+                          (m) => DropdownMenuItem(
+                            value: m.id,
+                            child: Text(
+                              m.displayName,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        )
                         .toList(),
                     onChanged: (v) {
                       setState(() {
@@ -406,6 +465,7 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                       });
                     },
                     validator: (v) => v == null ? 'Required' : null,
+                    isExpanded: true,
                   ),
             const SizedBox(height: 12),
             // Repeat Selection
@@ -418,11 +478,15 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                     items: _availableRepeats.map((r) {
                       return DropdownMenuItem(
                         value: r,
-                        child: Text(r.toString()),
+                        child: Text(
+                          r.toString(),
+                          overflow: TextOverflow.ellipsis,
+                        ),
                       );
                     }).toList(),
                     onChanged: (v) => setState(() => _selectedRepeat = v),
                     validator: (v) => v == null ? 'Required' : null,
+                    isExpanded: true,
                   ),
                 ),
                 IconButton(
@@ -431,18 +495,21 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                       ? null
                       : () {
                           final controller = TextEditingController();
-                          final machine = _machines
-                              .firstWhere((m) => m.id == _selectedMachineId);
+                          final machine = _machines.firstWhere(
+                            (m) => m.id == _selectedMachineId,
+                          );
                           showDialog(
                             context: context,
                             builder: (context) => AlertDialog(
-                              title:
-                                  Text('Add Repeat for ${machine.reference}'),
+                              title: Text(
+                                'Add Repeat for ${machine.reference}',
+                              ),
                               content: TextField(
                                 controller: controller,
                                 keyboardType: TextInputType.number,
                                 decoration: const InputDecoration(
-                                    labelText: 'Repeat Value'),
+                                  labelText: 'Repeat Value',
+                                ),
                                 autofocus: true,
                               ),
                               actions: [
@@ -452,8 +519,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                                 ),
                                 TextButton(
                                   onPressed: () {
-                                    final val =
-                                        double.tryParse(controller.text);
+                                    final val = double.tryParse(
+                                      controller.text,
+                                    );
                                     if (val != null) {
                                       _addRepeat(val);
                                       Navigator.pop(context);
@@ -471,19 +539,11 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
             const SizedBox(height: 12),
 
             // Technical Specs Row 1 (Modified)
-            Row(
-              children: [
-                Expanded(
-                  child: TextFormField(
-                    controller: _costPriceController,
-                    decoration: const InputDecoration(labelText: 'Prix revien'),
-                    keyboardType: TextInputType.number,
-                    validator: (v) => v?.isEmpty == true ? 'Required' : null,
-                  ),
-                ),
-                const SizedBox(width: 12),
-                // Repeat moved up
-              ],
+            TextFormField(
+              controller: _costPriceController,
+              decoration: const InputDecoration(labelText: 'Prix revien'),
+              keyboardType: TextInputType.number,
+              validator: (v) => v?.isEmpty == true ? 'Required' : null,
             ),
             const SizedBox(height: 12),
 
@@ -493,8 +553,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                 Expanded(
                   child: TextFormField(
                     controller: _widthController,
-                    decoration:
-                        const InputDecoration(labelText: 'Largeur (Laize)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Largeur (Laize)',
+                    ),
                     keyboardType: TextInputType.number,
                     validator: (v) => v?.isEmpty == true ? 'Required' : null,
                   ),
@@ -503,8 +564,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                 Expanded(
                   child: TextFormField(
                     controller: _poseCountController,
-                    decoration:
-                        const InputDecoration(labelText: 'Nombre de pose'),
+                    decoration: const InputDecoration(
+                      labelText: 'Nombre de pose',
+                    ),
                     keyboardType: TextInputType.number,
                     validator: (v) => v?.isEmpty == true ? 'Required' : null,
                   ),
@@ -516,8 +578,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
             // Colors (Moved out of Machine Row)
             TextFormField(
               controller: _colorCountController,
-              decoration:
-                  const InputDecoration(labelText: 'Nombre de couleurs'),
+              decoration: const InputDecoration(
+                labelText: 'Nombre de couleurs',
+              ),
               keyboardType: TextInputType.number,
               validator: (v) => v?.isEmpty == true ? 'Required' : null,
             ),
@@ -542,7 +605,8 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                   child: TextFormField(
                     controller: _labelsPerReelController,
                     decoration: const InputDecoration(
-                        labelText: 'Livraison Etiq / bobine'),
+                      labelText: 'Livraison Etiq / bobine',
+                    ),
                     keyboardType: TextInputType.number,
                     validator: (v) => v?.isEmpty == true ? 'Required' : null,
                   ),
@@ -551,8 +615,9 @@ class _ArticleFormPageState extends State<ArticleFormPage> {
                 Expanded(
                   child: TextFormField(
                     controller: _coreController,
-                    decoration:
-                        const InputDecoration(labelText: 'Livraison (Mandrin)'),
+                    decoration: const InputDecoration(
+                      labelText: 'Livraison (Mandrin)',
+                    ),
                     validator: (v) => v?.isEmpty == true ? 'Required' : null,
                   ),
                 ),

@@ -8,7 +8,8 @@ import 'package:ideal_employee/services/trash_service.dart';
 import 'package:ideal_employee/widgets/avatar_image.dart';
 import 'package:ideal_employee/widgets/delete_confirmation_dialog.dart';
 import 'client_form_page.dart';
-import 'articles_page.dart';
+
+import 'client_detail_screen.dart';
 
 class ClientsPage extends StatefulWidget {
   const ClientsPage({super.key});
@@ -96,9 +97,7 @@ class _ClientsPageState extends State<ClientsPage> {
             entityType: 'client',
             entityId: client.id!,
             entityData: client.toMap(),
-            relatedData: {
-              'articleCount': articleCount,
-            },
+            relatedData: {'articleCount': articleCount},
           );
 
           // Also delete from Supabase
@@ -188,15 +187,18 @@ class _ClientsPageState extends State<ClientsPage> {
                     imagePath: client.logoPath,
                     fallbackText: client.name,
                   ),
-                  title: Text(client.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  title: Text(
+                    client.name,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                   subtitle: FutureBuilder<int>(
                     future: DatabaseHelper().countArticlesByClient(client.id!),
                     builder: (context, snapshot) {
                       final articleCount = snapshot.data ?? 0;
                       return FutureBuilder<int>(
-                        future:
-                            SupabaseService().countOrdersByClient(client.id!),
+                        future: SupabaseService().countOrdersByClient(
+                          client.id!,
+                        ),
                         builder: (context, orderSnapshot) {
                           final orderCount = orderSnapshot.data ?? 0;
                           return Column(
@@ -207,8 +209,11 @@ class _ClientsPageState extends State<ClientsPage> {
                                 Text(client.contactInfo!),
                               Row(
                                 children: [
-                                  Icon(Icons.article,
-                                      size: 14, color: Colors.blue[700]),
+                                  Icon(
+                                    Icons.article,
+                                    size: 14,
+                                    color: Colors.blue[700],
+                                  ),
                                   const SizedBox(width: 4),
                                   Text(
                                     '$articleCount',
@@ -219,8 +224,11 @@ class _ClientsPageState extends State<ClientsPage> {
                                     ),
                                   ),
                                   const SizedBox(width: 16),
-                                  Icon(Icons.shopping_cart,
-                                      size: 14, color: Colors.orange[700]),
+                                  Icon(
+                                    Icons.shopping_cart,
+                                    size: 14,
+                                    color: Colors.orange[700],
+                                  ),
                                   const SizedBox(width: 4),
                                   Text(
                                     '$orderCount cmd',
@@ -243,7 +251,8 @@ class _ClientsPageState extends State<ClientsPage> {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => ArticlesPage(client: client),
+                        builder: (context) =>
+                            ClientDetailScreen(client: client),
                       ),
                     );
                   },

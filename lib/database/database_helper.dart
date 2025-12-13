@@ -32,13 +32,35 @@ class DatabaseHelper {
 
     return await openDatabase(
       path,
-      version: 10, // Incremented version
+      version: 14, // Incremented version
       onCreate: _createDB,
       onUpgrade: _upgradeDB,
       onOpen: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
+        await _ensureColumnExists(db, 'articles', 'machineId', 'INTEGER');
       },
     );
+  }
+
+  Future<void> _ensureColumnExists(
+    Database db,
+    String tableName,
+    String columnName,
+    String columnType,
+  ) async {
+    try {
+      final result = await db.rawQuery("PRAGMA table_info($tableName)");
+      final exists = result.any((column) => column['name'] == columnName);
+      if (!exists) {
+        print('⚠️ Adding missing column $columnName to $tableName');
+        await db.execute(
+          'ALTER TABLE $tableName ADD COLUMN $columnName $columnType',
+        );
+        print('✅ Column $columnName added successfully');
+      }
+    } catch (e) {
+      print('❌ Error checking/adding column $columnName: $e');
+    }
   }
 
   Future _upgradeDB(Database db, int oldVersion, int newVersion) async {
@@ -260,6 +282,46 @@ class DatabaseHelper {
         )
       ''');
     }
+
+    if (oldVersion < 11) {
+      // Migration for Machine model update
+      try {
+        await db.execute(
+          'ALTER TABLE machines ADD COLUMN laizeMin REAL DEFAULT 0.0',
+        );
+      } catch (e) {
+        print('Error adding laizeMin: $e');
+      }
+      try {
+        await db.execute(
+          'ALTER TABLE machines ADD COLUMN laizeMax REAL DEFAULT 0.0',
+        );
+      } catch (e) {
+        print('Error adding laizeMax: $e');
+      }
+      try {
+        await db.execute('ALTER TABLE machines ADD COLUMN nbrStations INTEGER');
+      } catch (e) {
+        print('Error adding nbrStations: $e');
+      }
+      try {
+        await db.execute(
+          'ALTER TABLE machines ADD COLUMN nbrStationsDecoupe INTEGER',
+        );
+      } catch (e) {
+        print('Error adding nbrStationsDecoupe: $e');
+      }
+      try {
+        await db.execute('ALTER TABLE machines ADD COLUMN photo TEXT');
+      } catch (e) {
+        print('Error adding photo: $e');
+      }
+      try {
+        await db.execute('ALTER TABLE machines ADD COLUMN notes TEXT');
+      } catch (e) {
+        print('Error adding notes: $e');
+      }
+    }
   }
 
   Future _createDB(Database db, int version) async {
@@ -407,7 +469,7 @@ CREATE TABLE Users (
         poseCount INTEGER,
         amalgam INTEGER,
         width REAL,
-        machine TEXT,
+        machineId INTEGER,
         colorCount INTEGER,
         sleeveCase REAL,
         labelsPerReel INTEGER,
@@ -440,7 +502,13 @@ CREATE TABLE Users (
         develop_max REAL,
         vitesse INTEGER,
         cout_horaire REAL,
-        description TEXT
+        description TEXT,
+        laizeMin REAL DEFAULT 0.0,
+        laizeMax REAL DEFAULT 0.0,
+        nbrStations INTEGER,
+        nbrStationsDecoupe INTEGER,
+        photo TEXT,
+        notes TEXT
       )
     ''');
 
@@ -523,6 +591,19 @@ CREATE TABLE Users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         machine_name TEXT,
         repeat_value REAL
+      )
+    ''');
+
+    // Contacts
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS contacts(
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        clientId INTEGER NOT NULL,
+        name TEXT NOT NULL,
+        role TEXT,
+        email TEXT,
+        phone TEXT,
+        FOREIGN KEY(clientId) REFERENCES clients(id) ON DELETE CASCADE
       )
     ''');
   }
@@ -752,8 +833,12 @@ CREATE TABLE Users (
   Future<int> updateClient(Map<String, dynamic> row) async {
     try {
       Database db = await database;
-      int id = row['id'];
-      return await db.update('clients', row, where: 'id = ?', whereArgs: [id]);
+      return await db.update(
+        'clients',
+        row,
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
     } catch (e) {
       print('❌ Erreur mise à jour client: $e');
       rethrow;
@@ -763,10 +848,59 @@ CREATE TABLE Users (
   Future<int> deleteClient(int id) async {
     try {
       Database db = await database;
-      // Soft delete logic can be added here if needed, for now hard delete
       return await db.delete('clients', where: 'id = ?', whereArgs: [id]);
     } catch (e) {
       print('❌ Erreur suppression client: $e');
+      rethrow;
+    }
+  }
+
+  // --- CONTACTS ---
+  Future<int> insertContact(Map<String, dynamic> row) async {
+    try {
+      Database db = await database;
+      return await db.insert('contacts', row);
+    } catch (e) {
+      print('❌ Erreur insertion contact: $e');
+      rethrow;
+    }
+  }
+
+  Future<List<Map<String, dynamic>>> getContactsByClient(int clientId) async {
+    try {
+      Database db = await database;
+      return await db.query(
+        'contacts',
+        where: 'clientId = ?',
+        whereArgs: [clientId],
+      );
+    } catch (e) {
+      print('❌ Erreur récupération contacts: $e');
+      return [];
+    }
+  }
+
+  Future<int> updateContact(Map<String, dynamic> row) async {
+    try {
+      Database db = await database;
+      return await db.update(
+        'contacts',
+        row,
+        where: 'id = ?',
+        whereArgs: [row['id']],
+      );
+    } catch (e) {
+      print('❌ Erreur mise à jour contact: $e');
+      rethrow;
+    }
+  }
+
+  Future<int> deleteContact(int id) async {
+    try {
+      Database db = await database;
+      return await db.delete('contacts', where: 'id = ?', whereArgs: [id]);
+    } catch (e) {
+      print('❌ Erreur suppression contact: $e');
       rethrow;
     }
   }

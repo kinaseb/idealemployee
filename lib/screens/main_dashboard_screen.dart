@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'main_screen.dart';
+import 'calc/calculator_host_page.dart';
 
 class MainDashboardScreen extends StatelessWidget {
   const MainDashboardScreen({super.key});
@@ -59,18 +60,16 @@ class MainDashboardScreen extends StatelessWidget {
                           );
                         },
                       ),
-                      // Placeholder for future dashboards
                       _buildDashboardCard(
                         context,
-                        title: 'À venir...',
-                        icon: Icons.construction,
-                        color: Colors.grey[700]!,
+                        title: 'Ideal Calcule',
+                        icon: Icons.calculate,
+                        color: Colors.purple,
                         onTap: () {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Fonctionnalité bientôt disponible',
-                              ),
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) => const CalculatorHostPage(),
                             ),
                           );
                         },

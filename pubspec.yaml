@@ -54,6 +54,11 @@ dependencies:
   flutter_secure_storage: ^10.0.0
   crypto: ^3.0.7
   local_auth: ^3.0.0
+  supabase_flutter: ^2.10.3
+  shared_preferences: ^2.2.2
+  toggle_switch: ^2.1.0
+  data_table_2: ^2.7.2
+  file_selector: ^1.0.1
 
 dev_dependencies:
   flutter_test:
@@ -70,7 +75,9 @@ dev_dependencies:
 flutter_launcher_icons:
   android: "launcher_icon"
   ios: true
-  image_path: "assets/employer_icon.png"
+  assets:
+    - assets/employer_icon.png
+    - assets/calc/images/
   min_sdk_android: 21
 
 # For information on the generic Dart part of this file, see the

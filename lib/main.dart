@@ -6,12 +6,24 @@ import 'providers/employee_provider.dart';
 import 'screens/auth/auth_wrapper.dart';
 
 import 'package:intl/date_symbol_data_local.dart';
+import 'services/supabase_service.dart';
+import 'services/sync_service.dart';
 
 void main() async {
   if (Platform.isWindows || Platform.isLinux) {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
   }
+
+  // Initialize Supabase & Sync
+  try {
+    await SupabaseService().initialize();
+    // await SupabaseService().testConnection(); // Optional: might fail if no internet
+    SyncService().startSync();
+  } catch (e) {
+    debugPrint('Error initializing Supabase/Sync: $e');
+  }
+
   await initializeDateFormatting('fr_FR', null);
   runApp(const MyApp());
 }

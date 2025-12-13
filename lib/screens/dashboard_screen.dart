@@ -12,6 +12,11 @@ import 'employee_detail_screen.dart';
 // Removed seeder import
 
 import '../widgets/export_configuration_dialog.dart';
+import 'calc/calculator_host_page.dart';
+import 'calc/clients_page.dart';
+import 'calc/stock/stock_dashboard_page.dart';
+import 'calc/machines_page.dart';
+import 'calc/supports_page.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -193,6 +198,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
             icon: const Icon(Icons.refresh, color: Colors.black),
             onPressed: _fetchDailyStatus,
           ),
+          IconButton(
+            icon: const Icon(Icons.calculate, color: Colors.black),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const CalculatorHostPage()),
+              );
+            },
+          ),
           PopupMenuButton<String>(
             icon: const Icon(Icons.more_vert, color: Colors.black),
             color: Colors.white, // Fix background color
@@ -262,6 +276,95 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           Colors.orange.shade50,
                           Colors.orange,
                           Icons.access_time,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Production Tools Section
+                  Text(
+                    'Outils de Production',
+                    style: GoogleFonts.poppins(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: 3,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                    childAspectRatio: 1.0,
+                    children: [
+                      _buildToolCard(
+                        'Calculateurs',
+                        Icons.calculate,
+                        Colors.purple,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const CalculatorHostPage(initialIndex: 1),
+                          ),
+                        ),
+                      ),
+                      _buildToolCard(
+                        'Commandes',
+                        Icons.shopping_cart,
+                        Colors.blue,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                const CalculatorHostPage(initialIndex: 0),
+                          ),
+                        ),
+                      ),
+                      _buildToolCard(
+                        'Clients',
+                        Icons.people,
+                        Colors.green,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const ClientsPage(),
+                          ),
+                        ),
+                      ),
+                      _buildToolCard(
+                        'Stocks',
+                        Icons.inventory,
+                        Colors.orange,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const StockDashboardPage(),
+                          ),
+                        ),
+                      ),
+                      _buildToolCard(
+                        'Machines',
+                        Icons.precision_manufacturing,
+                        Colors.teal,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const MachinesPage(),
+                          ),
+                        ),
+                      ),
+                      _buildToolCard(
+                        'Supports',
+                        Icons.layers,
+                        Colors.brown,
+                        () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const SupportsPage(),
+                          ),
                         ),
                       ),
                     ],
@@ -371,6 +474,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  Widget _buildToolCard(
+    String title,
+    IconData icon,
+    Color color,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(16),
+      elevation: 2,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.grey.shade100),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: color.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 28),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                title,
+                textAlign: TextAlign.center,
+                style: GoogleFonts.poppins(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w500,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 

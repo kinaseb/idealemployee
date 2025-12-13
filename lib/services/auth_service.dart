@@ -66,7 +66,11 @@ class AuthService {
         biometricOnly: true,
         persistAcrossBackgrounding: true,
       );
-    } on PlatformException catch (_) {
+    } on PlatformException catch (e) {
+      debugPrint('Biometric auth error: ${e.code} - ${e.message}');
+      return false;
+    } catch (e) {
+      debugPrint('General auth error: $e');
       return false;
     }
   }
